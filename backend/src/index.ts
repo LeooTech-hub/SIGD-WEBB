@@ -1,6 +1,7 @@
 import type { Express } from 'express';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { construirApp } from './create-app.js';
+import { crearPool } from './database.js';
 import { requireDatabaseUrl } from './config/runtime-safety.js';
 
 type VercelRuntime = {
@@ -15,10 +16,7 @@ const globalRuntime = globalThis as typeof globalThis & {
 // Reuse the pool and Express app across warm invocations. The standalone server
 // and its polling workers stay in server.ts; Vercel serves only request handlers.
 const runtime = globalRuntime.__sigdVercelRuntime ?? (() => {
-  const pool = new Pool({
-    connectionString: requireDatabaseUrl(),
-    max: 3,
-  });
+  const pool = crearPool(requireDatabaseUrl());
   const app = construirApp(pool);
 
   return (globalRuntime.__sigdVercelRuntime = { app, pool });
