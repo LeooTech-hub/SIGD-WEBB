@@ -33,11 +33,11 @@ describe('configuración TLS del pool de PostgreSQL', () => {
   });
 
   it('limita el pool serverless y respeta DATABASE_POOL_MAX válido', () => {
-    expect(POOL_MAX_SERVERLESS).toBe(3);
+    expect(POOL_MAX_SERVERLESS).toBe(2);
     expect(POOL_MAX_SERVIDOR).toBe(10);
-    expect(resolverMaxPool(POOL_MAX_SERVERLESS, {})).toBe(3);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, {})).toBe(2);
     expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: '5' })).toBe(5);
-    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: 'abc' })).toBe(3);
-    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: '0' })).toBe(3);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: 'abc' })).toBe(2);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: '0' })).toBe(2);
   });
 });

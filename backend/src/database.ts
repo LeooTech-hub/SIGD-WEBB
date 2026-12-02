@@ -8,6 +8,8 @@ export interface OpcionesPool {
   idleTimeoutMillis?: number;
   /** Espera máxima para obtener una conexión del pool (ms). */
   connectionTimeoutMillis?: number;
+  /** Permite liberar conexiones ociosas al drenar el runtime serverless. */
+  allowExitOnIdle?: boolean;
 }
 
 /** Tamaño por defecto de un proceso Node persistente (`server.ts`). */
@@ -20,7 +22,7 @@ export const POOL_MAX_SERVIDOR = 10;
  * tablero agotaba ese cupo y PostgreSQL respondía `EMAXCONNSESSION`, que se
  * publicaba como 500. Cada instancia serverless debe pedir pocas conexiones.
  */
-export const POOL_MAX_SERVERLESS = 3;
+export const POOL_MAX_SERVERLESS = 2;
 
 function enteroPositivo(valor: string | undefined): number | undefined {
   if (valor === undefined || valor.trim() === '') return undefined;
@@ -57,5 +59,6 @@ export function crearPool(databaseUrl: string, opciones: OpcionesPool = {}): Poo
     max: opciones.max ?? resolverMaxPool(POOL_MAX_SERVIDOR),
     idleTimeoutMillis: opciones.idleTimeoutMillis ?? 10_000,
     connectionTimeoutMillis: opciones.connectionTimeoutMillis ?? 10_000,
+    allowExitOnIdle: opciones.allowExitOnIdle ?? true,
   });
 }
