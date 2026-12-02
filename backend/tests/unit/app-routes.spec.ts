@@ -37,6 +37,23 @@ describe('App Routing & Health Verification', () => {
     expect(res.body.estado).toBe('READY');
   });
 
+  it('permite preflight CORS desde el frontend de producción', async () => {
+    const origenes = process.env.CORS_ORIGIN;
+    delete process.env.CORS_ORIGIN;
+    try {
+      const res = await request(app)
+        .options('/api/v1/auth/login')
+        .set('Origin', 'https://sigd-web-fronted.vercel.app')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type,x-correlation-id');
+      expect(res.status).toBe(204);
+      expect(res.headers['access-control-allow-origin']).toBe('https://sigd-web-fronted.vercel.app');
+    } finally {
+      if (origenes === undefined) delete process.env.CORS_ORIGIN;
+      else process.env.CORS_ORIGIN = origenes;
+    }
+  });
+
   it('POST /api/v1/auth/login responde con error de validacion estructurado si falta body', async () => {
     const res = await request(app)
       .post('/api/v1/auth/login')

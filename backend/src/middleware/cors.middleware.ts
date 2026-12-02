@@ -3,6 +3,7 @@ import type { Request, Response, NextFunction } from 'express';
 const ORIGENES_DEFAULT = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'https://sigd-web-fronted.vercel.app',
 ];
 
 const METODOS_PERMITIDOS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD';
