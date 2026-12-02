@@ -1,5 +1,5 @@
 import { cuentaActual } from './core/auth/cuenta-actual.js';
-import express, { Express, type Request } from 'express';
+import express, { Express, type Request, type RequestHandler } from 'express';
 import * as helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import type { Pool } from 'pg';
@@ -118,7 +118,8 @@ export function construirApp(
   const app = express();
   app.disable('x-powered-by');
 
-  app.use(helmet.default());
+  const helmetMiddlewareFactory = helmet.default as unknown as () => RequestHandler;
+  app.use(helmetMiddlewareFactory());
   app.use(corsMiddleware);
   app.use((req, _res, next) => {
     if (process.env.NODE_ENV !== 'test') {
