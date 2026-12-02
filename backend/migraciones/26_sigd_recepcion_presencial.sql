@@ -8,7 +8,7 @@ CREATE TABLE sigd_tra.cargo_fisico (
  hash_sha256 CHAR(64) NOT NULL CHECK (hash_sha256 ~ '^[a-f0-9]{64}$'),
  ticket_texto TEXT NOT NULL,
  emitido_en TIMESTAMPTZ NOT NULL,
- CHECK (hash_sha256 = encode(public.digest(contenido, 'sha256'), 'hex'))
+ CHECK (hash_sha256 = encode(sha256(convert_to(contenido, 'UTF8')), 'hex'))
 );
 
 CREATE FUNCTION sigd_tra.proteger_cargo_fisico() RETURNS trigger LANGUAGE plpgsql AS $$
