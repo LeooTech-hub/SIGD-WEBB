@@ -6,7 +6,7 @@
   "type": "module",
   "main": "dist/src/server.js",
   "engines": {
-    "node": ">=20"
+    "node": ">=24.19.0 <25"
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
