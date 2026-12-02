@@ -10,6 +10,12 @@ describe("resolveApiBaseUrl", () => {
     expect(resolveApiBaseUrl(undefined, false)).toBe("http://localhost:3000");
   });
 
+  it("descarta una URL localhost configurada en un build de producción", () => {
+    expect(resolveApiBaseUrl("http://localhost:3000/api/v1", true)).toBe(
+      "https://sigd-webb-backend.vercel.app",
+    );
+  });
+
   it("normaliza un prefijo /api/v1 configurado explícitamente", () => {
     expect(resolveApiBaseUrl("https://api.example.com/api/v1", true)).toBe("https://api.example.com");
   });

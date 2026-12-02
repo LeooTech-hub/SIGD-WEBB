@@ -5,8 +5,20 @@ export function resolveApiBaseUrl(
   configuredApiBaseUrl: string | undefined,
   isProduction: boolean,
 ): string {
-  const apiBaseUrlCrudo = configuredApiBaseUrl ||
+  const apiBaseUrlConfigurado = configuredApiBaseUrl ||
     (isProduction ? API_BASE_URL_PRODUCCION : API_BASE_URL_DESARROLLO);
+  let apiBaseUrlCrudo = apiBaseUrlConfigurado;
+
+  if (isProduction) {
+    try {
+      const hostname = new URL(apiBaseUrlConfigurado).hostname.toLowerCase();
+      if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") {
+        apiBaseUrlCrudo = API_BASE_URL_PRODUCCION;
+      }
+    } catch {
+      // Mantiene la configuración recibida para que el cliente refleje el error de URL.
+    }
+  }
 
   return apiBaseUrlCrudo
     .replace(/\/api(\/v\d+)?\/?$/i, "")
