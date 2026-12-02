@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import CargoDigitalModal from "../../components/tramite/CargoDigitalModal";
 import { PROCEDIMIENTOS_TUPA_2026 } from "../../data/tupaUcayali2026";
@@ -58,6 +58,8 @@ export default function VentanillaPresencialPage() {
   const [tiposTupa, setTiposTupa] = useState<TipoTramiteTupa[]>([]);
   const [tupaLoadError, setTupaLoadError] = useState(false);
   const [tupaLoading, setTupaLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     apiClient
@@ -73,6 +75,7 @@ export default function VentanillaPresencialPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSubmitting || submittingRef.current) return;
 
     // ── Validaciones de cliente ──────────────────────────────────────────────
     // 1. DNI: exactamente 8 dígitos — sin sustitución silenciosa por valor fijo.
@@ -137,6 +140,8 @@ export default function VentanillaPresencialPage() {
     }
 
     // ── Envío al backend ─────────────────────────────────────────────────────
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
       const res = await apiClient.post<VentanillaPresencialResultado>(
         "/api/v1/tramites/ventanilla-presencial",
@@ -189,6 +194,9 @@ export default function VentanillaPresencialPage() {
     } catch (error) {
       console.error("[VentanillaPresencial] Error al radicar en ventanilla:", error);
       alert("Error al conectar con el servidor de radicación de ventanilla. Intente nuevamente.");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   }
 
@@ -570,9 +578,10 @@ export default function VentanillaPresencialPage() {
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-800 transition"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              ✓ Registrar y Emitir Cargo CUT
+              {isSubmitting ? "Registrando..." : "✓ Registrar y Emitir Cargo CUT"}
             </button>
           </div>
         </form>

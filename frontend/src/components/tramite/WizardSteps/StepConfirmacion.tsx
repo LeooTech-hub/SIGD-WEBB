@@ -19,7 +19,8 @@ import { useAuthStore } from '../../../stores/authStore';
  * ==============================================================================
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import type {
   TramiteWizardState,
   WizardAction,
@@ -28,6 +29,7 @@ import type {
 } from '../../../types/tramiteWizardState';
 import QrCodeView from '../../common/QrCodeView';
 import { apiClient } from '../../../api/client';
+import { ApiHttpError } from '../../../types/api';
 
 interface RadicacionVirtualResponse {
   expedienteId: string;
@@ -68,6 +70,8 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
   onSuccess,
 }) => {
   const [copiado, setCopiado] = useState(false);
+  const submittingRef = useRef(false);
+  const hasRouter = useInRouterContext();
   const {
     identificacion,
     documentos,
@@ -76,6 +80,36 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
     isSubmitting,
     error,
   } = state;
+
+  useEffect(() => {
+    if (!documentos.tipoTramiteId || documentos.tipoTramiteNombre) return;
+    const control = new AbortController();
+    apiClient
+      .get<Array<{ id: string; codigo?: string; denominacion: string; unidad_organica?: string }>>(
+        '/api/v1/tramites/tupa',
+        { signal: control.signal },
+      )
+      .then((res) => {
+        if (control.signal.aborted || !Array.isArray(res.data)) return;
+        const found = res.data.find((item) => item.id === documentos.tipoTramiteId);
+        if (found) {
+          dispatch({
+            type: 'UPDATE_DOCUMENTOS',
+            payload: {
+              tipoTramiteCodigo: found.codigo,
+              tipoTramiteNombre: found.denominacion,
+              tipoTramiteUnidad: found.unidad_organica,
+            },
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => control.abort();
+  }, [dispatch, documentos.tipoTramiteId, documentos.tipoTramiteNombre]);
+
+  const etiquetaProcedimiento = documentos.tipoTramiteNombre
+    ? `${documentos.tipoTramiteCodigo ? `${documentos.tipoTramiteCodigo} — ` : ''}${documentos.tipoTramiteNombre}${documentos.tipoTramiteUnidad ? ` (${documentos.tipoTramiteUnidad})` : ''}`
+    : 'Procedimiento Institucional Seleccionado';
 
   const navigateToStep = useCallback(
     (step: WizardStep) => {
@@ -105,7 +139,8 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
   };
 
   const handleRadicar = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || submittingRef.current) return;
+    submittingRef.current = true;
 
     dispatch({ type: 'SET_SUBMITTING', payload: true });
     try {
@@ -119,11 +154,19 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
           ? documentos.asunto.trim()
           : `${documentos.asunto.trim()} - Solicitud de Trámite Institucional`;
 
-      const usuario=useAuthStore.getState().usuario;
-      if(!usuario?.idPersona)throw new Error('Debe iniciar sesion.');
-      const idTipoTramite=documentos.tipoTramiteId;
-      if(!documentos.archivos.length || documentos.archivos.some(a=>!a.storageUrl || !/^[a-f0-9]{64}$/i.test(a.hashSha256)))throw new Error('Debe confirmar sus adjuntos.');
-      const archivosPayload=documentos.archivos.map(a=>({nombreArchivo:a.nombre,contentType:'application/pdf',tamanoBytes:a.peso,hashSha256:a.hashSha256,storagePath:a.storageUrl}));
+      const usuario = useAuthStore.getState().usuario;
+      if (!usuario?.idPersona) throw new Error('Debe iniciar sesión para presentar el trámite.');
+      const idTipoTramite = documentos.tipoTramiteId;
+      if (!documentos.archivos.length || documentos.archivos.some((a) => !a.storageUrl || !/^[a-f0-9]{64}$/i.test(a.hashSha256))) {
+        throw new Error('Debe confirmar la carga de sus documentos PDF adjuntos.');
+      }
+      const archivosPayload = documentos.archivos.map((a) => ({
+        nombreArchivo: a.nombre,
+        contentType: 'application/pdf',
+        tamanoBytes: a.peso,
+        hashSha256: a.hashSha256,
+        storagePath: a.storageUrl,
+      }));
       const payload = {
         asunto: asuntoFinal,
         idTipoTramiteTupa: idTipoTramite,
@@ -144,6 +187,7 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
 
       const serverData = res.data;
       const cargoEmitido: CargoDigitalResponse = {
+        expedienteId: serverData.expedienteId,
         cut: serverData.cut,
         fechaRadicacion: serverData.fechaRadicacionLegal,
         fechaRecepcionOficial: serverData.fechaEnvioReal,
@@ -160,11 +204,19 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
         onSuccess(cargoEmitido, serverData.cut);
       }
     } catch (err: unknown) {
+      submittingRef.current = false;
       console.error('[StepConfirmacion] Error en la radicación formal:', err);
+      const mensajeDetalle =
+        err instanceof ApiHttpError
+          ? err.problemDetails.invalidParams?.[0]?.reason ||
+            err.problemDetails.detail ||
+            err.problemDetails.title
+          : err instanceof Error && err.message
+            ? err.message
+            : 'No se pudo radicar formalmente el expediente en la sede digital. Verifique su conexión y requisitos.';
       dispatch({
         type: 'SET_ERROR',
-        payload:
-          'No se pudo radicar formalmente el expediente en la sede digital. Verifique su conexión y requisitos.',
+        payload: mensajeDetalle,
       });
     }
   };
@@ -277,6 +329,38 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
             >
               🖨️ Imprimir Ticket de Cargo
             </button>
+            {hasRouter ? (
+              <Link
+                to={`/consulta/${encodeURIComponent(cargoEmitido.cut)}`}
+                className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-5 py-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-xs"
+              >
+                Consultar Estado (CUT)
+              </Link>
+            ) : (
+              <a
+                href={`/consulta/${encodeURIComponent(cargoEmitido.cut)}`}
+                className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-5 py-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-xs"
+              >
+                Consultar Estado (CUT)
+              </a>
+            )}
+            {cargoEmitido.expedienteId && (
+              hasRouter ? (
+                <Link
+                  to={`/expedientes/${encodeURIComponent(cargoEmitido.expedienteId)}/seguimiento`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-5 py-2.5 text-xs font-bold text-blue-800 hover:bg-blue-100 transition shadow-xs"
+                >
+                  Ver Expediente y Documentos
+                </Link>
+              ) : (
+                <a
+                  href={`/expedientes/${encodeURIComponent(cargoEmitido.expedienteId)}/seguimiento`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-5 py-2.5 text-xs font-bold text-blue-800 hover:bg-blue-100 transition shadow-xs"
+                >
+                  Ver Expediente y Documentos
+                </a>
+              )
+            )}
             <button
               type="button"
               onClick={handleIniciarNuevoTramite}
@@ -371,7 +455,7 @@ export const StepConfirmacion: React.FC<StepConfirmacionProps> = ({
             </button>
           </div>
           <p className="text-sm font-bold text-slate-900">
-            {documentos.tipoTramiteId || 'Procedimiento General Institucional'}
+            {etiquetaProcedimiento}
           </p>
           <p className="text-xs text-slate-600">
             <span className="font-semibold">Folios:</span>{' '}

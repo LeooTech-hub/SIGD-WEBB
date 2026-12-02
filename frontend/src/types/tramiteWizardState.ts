@@ -107,6 +107,8 @@ export interface ArchivoTramite {
   peso: number;
   hashSha256: string;
   storageUrl?: string;
+  cargaId?: string;
+  esPrincipal?: boolean;
 }
 
 /**
@@ -114,6 +116,9 @@ export interface ArchivoTramite {
  */
 export interface DocumentosData {
   tipoTramiteId: string;
+  tipoTramiteCodigo?: string;
+  tipoTramiteNombre?: string;
+  tipoTramiteUnidad?: string;
   asunto: string;
   numeroFolios: number;
   archivos: ArchivoTramite[];
@@ -134,6 +139,7 @@ export interface DeclaracionJuradaData {
  * Contiene el Código Único de Trámite (CUT) inmutable y trazabilidad.
  */
 export interface CargoDigitalResponse {
+  expedienteId?: string;
   cut: string;
   fechaRadicacion: string;
   fechaRecepcionOficial: string;

@@ -7,17 +7,6 @@ import { apiClient } from '../../../api/client';
  * TAREA: T-FE-MPV-15 — Subvista Modular 2: Documentos del Trámite
  * ARCHIVO: src/components/tramite/WizardSteps/StepDocumentos.tsx
  * ==============================================================================
- * DESCRIPCIÓN:
- * Subvista desacoplada para la selección de trámite TUPA institucional, registro
- * del asunto o petitorio sucinto, conteo de folios y carga probatoria de PDFs
- * con cálculo de huella criptográfica SHA-256.
- *
- * Características:
- * - Validación reactiva de obligatoriedad, longitud mínima de asunto y archivos PDF.
- * - Validación de tamaño máximo de archivo (límite 20 MB según directiva LPAG).
- * - Accesibilidad WCAG 2.1 AA con contraste reforzado y alertas de error en rojo.
- * - Cero 'any', 100% tipado estricto con contratos de tramiteWizardState.ts.
- * ==============================================================================
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -26,6 +15,7 @@ import type {
   ArchivoTramite,
   WizardAction,
 } from '../../../types/tramiteWizardState';
+import { MAX_TRAMITE_PDF_SIZE_BYTES } from '../../../utils/fileValidation';
 
 export interface StepDocumentosProps {
   /** Datos reactivos del paso de documentos */
@@ -40,9 +30,43 @@ export interface StepDocumentosProps {
   isSubmitting?: boolean;
 }
 
+interface CatalogoTupaItem {
+  id: string;
+  codigo?: string;
+  nombre: string;
+  unidad: string;
+}
 
+const MAX_FILE_SIZE_BYTES = MAX_TRAMITE_PDF_SIZE_BYTES; // 20 MB
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/x-pdf',
+  'application/octet-stream',
+]);
 
-const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+function formatearTamano(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${Math.max(0.1, bytes / 1024).toFixed(1)} KB`;
+}
+
+function etiquetaEstadoCarga(status: string, progress: number): string {
+  switch (status) {
+    case 'validating':
+      return 'Validando extensión, tipo MIME y firma binaria PDF...';
+    case 'hashing':
+      return 'Calculando huella criptográfica SHA-256 localmente...';
+    case 'requesting-url':
+      return 'Preparando sesión segura de almacenamiento documental...';
+    case 'uploading':
+      return `Transfiriendo documento PDF al servidor (${progress}%)...`;
+    case 'confirming':
+      return 'Verificando firma PDF y huella SHA-256 en el servidor...';
+    default:
+      return 'Procesando documento...';
+  }
+}
 
 export const StepDocumentos: React.FC<StepDocumentosProps> = ({
   data,
@@ -52,38 +76,87 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
   isSubmitting = false,
 }) => {
   const formId = useId();
-  const { upload } = usePresignedUpload();
-  const [CATALOGO_TUPA_INSTITUCIONAL,setCatalogo]=useState<{id:string;nombre:string;unidad:string}[]>([]);
+  const uploadHook = usePresignedUpload({ maxSizeBytes: MAX_FILE_SIZE_BYTES });
+  const upload = uploadHook.upload;
+  const uploadStatus = uploadHook.status ?? 'idle';
+  const uploadProgress = uploadHook.progress ?? 0;
+  const uploadError = uploadHook.error ?? null;
+  const cancelUpload = uploadHook.cancel;
+  const getLastError = uploadHook.getLastError;
+
+  const [catalogoTupa, setCatalogoTupa] = useState<CatalogoTupaItem[]>([]);
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
+  const [catalogoError, setCatalogoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const [replaceIndex, setReplaceIndex] = useState<number | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [fileError, setFileError] = useState<string | null>(null);
+  const [activeFileName, setActiveFileName] = useState<string | null>(null);
+  const [isProcessingLocal, setIsProcessingLocal] = useState(false);
+
+  const isUploading =
+    isProcessingLocal ||
+    uploadStatus === 'validating' ||
+    uploadStatus === 'hashing' ||
+    uploadStatus === 'requesting-url' ||
+    uploadStatus === 'uploading' ||
+    uploadStatus === 'confirming';
+
   useEffect(() => {
     const control = new AbortController();
     apiClient
-      .get<Array<{ id: string; denominacion: string; unidad_organica: string }>>(
+      .get<Array<{ id: string; codigo?: string; denominacion: string; unidad_organica?: string }>>(
         '/api/v1/tramites/tupa',
         { signal: control.signal },
       )
       .then((respuesta) => {
-        setCatalogo(
-          respuesta.data.map((tramite) => ({
-            id: tramite.id,
-            nombre: tramite.denominacion,
-            unidad: tramite.unidad_organica,
-          })),
-        );
+        if (control.signal.aborted) return;
+        const items: CatalogoTupaItem[] = (Array.isArray(respuesta.data) ? respuesta.data : []).map((tramite) => ({
+          id: tramite.id,
+          codigo: tramite.codigo,
+          nombre: tramite.denominacion,
+          unidad: tramite.unidad_organica ?? '',
+        }));
+        setCatalogoTupa(items);
+        setCatalogoError(null);
       })
       .catch((error: unknown) => {
         if (!control.signal.aborted) {
-          setFileError(
+          setCatalogoError(
             error instanceof Error
               ? `No se pudo cargar el catálogo de trámites: ${error.message}`
               : 'No se pudo cargar el catálogo de trámites.',
           );
         }
+      })
+      .finally(() => {
+        if (!control.signal.aborted) {
+          setCargandoCatalogo(false);
+        }
       });
     return () => control.abort();
   }, []);
+
+  useEffect(() => {
+    if (!data.tipoTramiteId || catalogoTupa.length === 0) return;
+    const encontrado = catalogoTupa.find((item) => item.id === data.tipoTramiteId);
+    if (
+      encontrado &&
+      (data.tipoTramiteNombre !== encontrado.nombre ||
+        data.tipoTramiteCodigo !== encontrado.codigo ||
+        data.tipoTramiteUnidad !== encontrado.unidad)
+    ) {
+      dispatch({
+        type: 'UPDATE_DOCUMENTOS',
+        payload: {
+          tipoTramiteCodigo: encontrado.codigo,
+          tipoTramiteNombre: encontrado.nombre,
+          tipoTramiteUnidad: encontrado.unidad,
+        },
+      });
+    }
+  }, [catalogoTupa, data.tipoTramiteCodigo, data.tipoTramiteId, data.tipoTramiteNombre, data.tipoTramiteUnidad, dispatch]);
 
   // ===========================================================================
   // VALIDACIÓN REACTIVA EN TIEMPO REAL
@@ -91,29 +164,31 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
   const errors = useMemo(() => {
     const errs: Record<string, string> = {};
 
-    // 1. Procedimiento Institucional
     if (!data.tipoTramiteId.trim()) {
       errs.tipoTramiteId = 'Debe seleccionar un procedimiento institucional o trámite TUPA.';
     }
 
-    // 2. Asunto / Petitorio sucinto
     const asuntoTrim = data.asunto.trim();
     if (!asuntoTrim) {
       errs.asunto = 'El asunto o petitorio sucinto es obligatorio.';
     } else if (asuntoTrim.length < 10) {
       errs.asunto = `El asunto debe contener al menos 10 caracteres (actual: ${asuntoTrim.length}).`;
+    } else if (asuntoTrim.length > 300) {
+      errs.asunto = 'El asunto no puede superar los 300 caracteres.';
     }
 
-    // 3. Cantidad de Folios
-    if (!data.numeroFolios || data.numeroFolios < 1) {
+    if (!Number.isInteger(data.numeroFolios) || data.numeroFolios < 1) {
       errs.numeroFolios = 'La cantidad de folios debe ser al menos 1 folio útil.';
     } else if (data.numeroFolios > 500) {
       errs.numeroFolios = 'La cantidad máxima estimada por expediente es de 500 folios.';
+    } else if (data.archivos.length > 0 && data.numeroFolios < data.archivos.length) {
+      errs.numeroFolios = `La cantidad de folios (${data.numeroFolios}) no puede ser menor al número de archivos adjuntos (${data.archivos.length}).`;
     }
 
-    // 4. Archivos adjuntos obligatorios
     if (data.archivos.length === 0) {
       errs.archivos = 'Debe adjuntar al menos un documento probatorio principal en formato PDF.';
+    } else if (data.archivos.some((a) => !a.storageUrl || !/^[a-f0-9]{64}$/i.test(a.hashSha256))) {
+      errs.archivos = 'Uno o más documentos adjuntos no cuentan con carga verificada y huella SHA-256 válida.';
     }
 
     return errs;
@@ -132,54 +207,153 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
     });
   };
 
-  // Carga y validación binaria de archivos PDF con SHA-256
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTupaChange = (selectedId: string) => {
+    const seleccionado = catalogoTupa.find((item) => item.id === selectedId);
+    dispatch({
+      type: 'UPDATE_DOCUMENTOS',
+      payload: {
+        tipoTramiteId: selectedId,
+        tipoTramiteCodigo: seleccionado?.codigo,
+        tipoTramiteNombre: seleccionado?.nombre,
+        tipoTramiteUnidad: seleccionado?.unidad,
+      },
+    });
+  };
+
+  const limpiarCargaRemotaBestEffort = (cargaId?: string) => {
+    if (!cargaId) return;
+    void apiClient.delete(`/api/v1/storage/cargas/${encodeURIComponent(cargaId)}`).catch(() => undefined);
+  };
+
+  const procesarArchivo = async (file: File | undefined, targetReplaceIndex: number | null) => {
     setFileError(null);
-    const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validación de tipo de archivo
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      setFileError('Solo se permiten archivos en formato PDF (Estándar PDF/A).');
-      if (fileInputRef.current) fileInputRef.current.value = '';
+    if (file.size <= 0) {
+      setFileError('El archivo PDF seleccionado está vacío (0 bytes).');
       return;
     }
 
-    // Validación de tamaño máximo (20 MB)
+    const nombreLower = file.name.toLowerCase();
+    if (!nombreLower.endsWith('.pdf')) {
+      setFileError('Solo se permiten archivos en formato PDF con extensión .pdf.');
+      return;
+    }
+
+    if (file.type && !ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) {
+      setFileError(`Tipo MIME no permitido (${file.type}). Solo se admiten documentos PDF.`);
+      return;
+    }
+
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setFileError(
         `El archivo excede el tamaño máximo permitido de 20 MB (tamaño actual: ${(
           file.size /
           (1024 * 1024)
-        ).toFixed(2)} MB).`
+        ).toFixed(2)} MB).`,
       );
-      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
+    const nombreDuplicado = data.archivos.some(
+      (a, idx) => idx !== targetReplaceIndex && a.nombre.toLowerCase() === nombreLower,
+    );
+    if (nombreDuplicado) {
+      setFileError(`Ya existe un documento adjunto con el nombre "${file.name}".`);
+      return;
+    }
+
+    setActiveFileName(file.name);
+    setIsProcessingLocal(true);
     try {
       const cargado = await upload(file);
-      if(!cargado) throw new Error('Carga no confirmada');
+      if (!cargado) {
+        const errorReal = getLastError?.() ?? uploadError;
+        if (errorReal?.kind === 'cancelled') {
+          setFileError('La carga del documento fue cancelada por el usuario.');
+          return;
+        }
+        setFileError(
+          errorReal?.message ||
+            'No se pudo completar la carga y verificación del documento PDF en el servidor.',
+        );
+        return;
+      }
+
+      const hashDuplicado = data.archivos.some(
+        (a, idx) =>
+          idx !== targetReplaceIndex &&
+          a.hashSha256.toLowerCase() === cargado.sha256.toLowerCase(),
+      );
+      if (hashDuplicado) {
+        limpiarCargaRemotaBestEffort(cargado.cargaId);
+        setFileError(
+          'Este documento PDF ya fue adjuntado anteriormente (huella SHA-256 idéntica).',
+        );
+        return;
+      }
+
       const nuevoArchivo: ArchivoTramite = {
-        nombre:file.name,peso:file.size,hashSha256:cargado.sha256,storageUrl:cargado.s3Key,
+        nombre: file.name,
+        peso: file.size,
+        hashSha256: cargado.sha256,
+        storageUrl: cargado.s3Key,
+        cargaId: cargado.cargaId,
+        esPrincipal: targetReplaceIndex === 0 || (targetReplaceIndex === null && data.archivos.length === 0),
       };
+
+      let siguientesArchivos: ArchivoTramite[];
+      if (targetReplaceIndex !== null && targetReplaceIndex >= 0 && targetReplaceIndex < data.archivos.length) {
+        const anterior = data.archivos[targetReplaceIndex];
+        limpiarCargaRemotaBestEffort(anterior?.cargaId);
+        siguientesArchivos = data.archivos.map((item, idx) =>
+          idx === targetReplaceIndex ? nuevoArchivo : item,
+        );
+      } else {
+        siguientesArchivos = [...data.archivos, nuevoArchivo];
+      }
+
       dispatch({
         type: 'UPDATE_DOCUMENTOS',
         payload: {
-          archivos: [...data.archivos, nuevoArchivo],
+          archivos: siguientesArchivos,
+          numeroFolios: Math.max(data.numeroFolios || 1, siguientesArchivos.length),
         },
       });
-    } catch {
-      setFileError('No se pudo calcular la huella criptográfica SHA-256 del archivo seleccionado.');
+    } catch (cause) {
+      setFileError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : 'No se pudo procesar ni verificar el archivo PDF seleccionado.',
+      );
     } finally {
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      setIsProcessingLocal(false);
+      setActiveFileName(null);
+      setReplaceIndex(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (replaceInputRef.current) replaceInputRef.current.value = '';
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await procesarArchivo(e.target.files?.[0], null);
+  };
+
+  const handleReplaceFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await procesarArchivo(e.target.files?.[0], replaceIndex);
+  };
+
+  const handleTriggerReplace = (index: number) => {
+    setReplaceIndex(index);
+    replaceInputRef.current?.click();
+  };
+
   const handleRemoveArchivo = (indexToRemove: number) => {
-    const filtrados = data.archivos.filter((_, idx) => idx !== indexToRemove);
+    const eliminado = data.archivos[indexToRemove];
+    limpiarCargaRemotaBestEffort(eliminado?.cargaId);
+    const filtrados = data.archivos
+      .filter((_, idx) => idx !== indexToRemove)
+      .map((item, idx) => ({ ...item, esPrincipal: idx === 0 }));
     dispatch({
       type: 'UPDATE_DOCUMENTOS',
       payload: { archivos: filtrados },
@@ -195,7 +369,7 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
       archivos: true,
     });
 
-    if (isValid && !isSubmitting) {
+    if (isValid && !isSubmitting && !isUploading) {
       onNext();
     }
   };
@@ -220,7 +394,7 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
       </header>
 
       <div className="space-y-5">
-        {/* 1. Selección de Procedimiento TUPA */}
+        {/* 1. Selección de Procedimiento TUPA (sin exponer UUID visualmente) */}
         <div>
           <label
             htmlFor={`${formId}-tipoTramiteId`}
@@ -240,22 +414,34 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
                 : undefined
             }
             value={data.tipoTramiteId}
-            onChange={(e) => handleFieldChange('tipoTramiteId', e.target.value)}
+            onChange={(e) => handleTupaChange(e.target.value)}
             onBlur={() => markTouched('tipoTramiteId')}
-            disabled={isSubmitting}
+            disabled={isSubmitting || cargandoCatalogo}
             className={`w-full rounded-lg border px-3.5 py-2.5 text-sm shadow-xs focus:outline-none focus:ring-2 transition cursor-pointer ${
               touched.tipoTramiteId && errors.tipoTramiteId
                 ? 'border-red-500 bg-red-50/30 text-red-900 focus:border-red-500 focus:ring-red-200'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-[#006EC7] focus:ring-[#006EC7]/20'
             } disabled:bg-slate-100`}
           >
-            <option value="">-- Seleccione un procedimiento oficial --</option>
-            {CATALOGO_TUPA_INSTITUCIONAL.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.id} — {t.nombre} ({t.unidad})
-              </option>
-            ))}
+            <option value="">
+              {cargandoCatalogo
+                ? 'Cargando catálogo de procedimientos...'
+                : '-- Seleccione un procedimiento oficial --'}
+            </option>
+            {catalogoTupa.map((t) => {
+              const etiqueta = `${t.codigo ? `${t.codigo} — ` : ''}${t.nombre}${t.unidad ? ` (${t.unidad})` : ''}`;
+              return (
+                <option key={t.id} value={t.id}>
+                  {etiqueta}
+                </option>
+              );
+            })}
           </select>
+          {catalogoError && (
+            <p role="alert" className="mt-1.5 text-xs text-red-600 font-medium">
+              ⚠️ {catalogoError}
+            </p>
+          )}
           {touched.tipoTramiteId && errors.tipoTramiteId && (
             <p
               id={`${formId}-tipoTramiteId-error`}
@@ -342,9 +528,10 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
                 : undefined
             }
             value={data.numeroFolios}
-            onChange={(e) =>
-              handleFieldChange('numeroFolios', parseInt(e.target.value, 10) || 1)
-            }
+            onChange={(e) => {
+              const parsed = parseInt(e.target.value, 10);
+              handleFieldChange('numeroFolios', Number.isNaN(parsed) ? 0 : parsed);
+            }}
             onBlur={() => markTouched('numeroFolios')}
             disabled={isSubmitting}
             className={`w-full rounded-lg border px-3.5 py-2.5 text-sm font-mono shadow-xs focus:outline-none focus:ring-2 transition ${
@@ -353,7 +540,7 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
                 : 'border-slate-300 bg-white text-slate-900 focus:border-[#006EC7] focus:ring-[#006EC7]/20'
             } disabled:bg-slate-100`}
           />
-          {touched.numeroFolios && errors.numeroFolios ? (
+          {(touched.numeroFolios || data.archivos.length > 0) && errors.numeroFolios ? (
             <p
               id={`${formId}-numeroFolios-error`}
               role="alert"
@@ -368,24 +555,26 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
           )}
         </div>
 
-        {/* 4. Carga Documentaria con cálculo de SHA-256 */}
+        {/* 4. Carga Documentaria con cálculo de SHA-256 y verificación en servidor */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                Documentación Sustentatoria Principal en PDF <span className="text-red-600">*</span>
+                Documentación Sustentatoria en PDF <span className="text-red-600">*</span>
               </h3>
               <p className="text-xs text-slate-500">
-                Suba su solicitud o formulario formal en formato PDF (máximo 20 MB por archivo).
+                El primer archivo corresponde al documento principal y los siguientes a documentación complementaria (máximo 20 MB por archivo).
               </p>
             </div>
-
           </div>
 
-          {/* Zona de Drop / Carga de Archivo */}
           <label
             htmlFor={`${formId}-file-upload`}
-            className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 bg-white p-5 text-center cursor-pointer hover:border-[#006EC7] hover:bg-blue-50/20 transition"
+            className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-5 text-center transition ${
+              isSubmitting || isUploading
+                ? 'border-slate-200 bg-slate-100 cursor-wait opacity-75'
+                : 'border-slate-300 bg-white cursor-pointer hover:border-[#006EC7] hover:bg-blue-50/20'
+            }`}
           >
             <svg
               className="h-8 w-8 text-slate-400 mb-1.5"
@@ -402,10 +591,12 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
               />
             </svg>
             <span className="text-sm font-semibold text-[#006EC7]">
-              Haga clic aquí para seleccionar su archivo PDF
+              {data.archivos.length === 0
+                ? 'Haga clic aquí para seleccionar su archivo PDF principal'
+                : 'Agregar otro documento PDF complementario'}
             </span>
             <span className="text-xs text-slate-400 mt-0.5">
-              Cálculo de integridad criptográfica SHA-256 en navegador
+              Validación de firma PDF y cálculo de integridad SHA-256 en navegador y servidor
             </span>
             <input
               id={`${formId}-file-upload`}
@@ -414,13 +605,57 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
               accept=".pdf,application/pdf"
               className="sr-only"
               onChange={handleFileChange}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isUploading}
             />
           </label>
 
+          <input
+            ref={replaceInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            className="sr-only"
+            aria-label="Reemplazar archivo PDF"
+            onChange={handleReplaceFileChange}
+            disabled={isSubmitting || isUploading}
+          />
+
+          {/* Estado de procesamiento en tiempo real */}
+          {isUploading && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-lg border border-blue-200 bg-blue-50/80 p-3 text-xs text-blue-900 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold truncate">
+                  {activeFileName ? `${activeFileName}: ` : ''}
+                  {etiquetaEstadoCarga(uploadStatus, uploadProgress)}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono font-bold">{uploadProgress}%</span>
+                  {cancelUpload && (
+                    <button
+                      type="button"
+                      onClick={() => cancelUpload()}
+                      className="rounded border border-blue-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+              </div>
+              <progress
+                className="w-full h-2"
+                max={100}
+                value={uploadProgress}
+                aria-label="Progreso de carga del documento"
+              />
+            </div>
+          )}
+
           {/* Error de archivo */}
           {fileError && (
-            <p role="alert" className="text-xs font-semibold text-red-600">
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-700">
               ⚠️ {fileError}
             </p>
           )}
@@ -436,11 +671,11 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
           {data.archivos.length > 0 && (
             <div className="space-y-2 pt-2">
               <p className="text-xs font-bold text-slate-700">
-                Archivos adjuntados al expediente ({data.archivos.length}):
+                Archivos adjuntados y verificados ({data.archivos.length}):
               </p>
               {data.archivos.map((archivo, index) => (
                 <div
-                  key={`${archivo.nombre}-${index}`}
+                  key={`${archivo.nombre}-${archivo.hashSha256}-${index}`}
                   className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-3 text-xs shadow-xs"
                 >
                   <div className="flex items-center gap-3 overflow-hidden">
@@ -448,23 +683,43 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
                       PDF
                     </span>
                     <div className="truncate">
-                      <p className="font-semibold text-slate-900 truncate">
-                        {archivo.nombre}
-                      </p>
-                      <p className="text-slate-400 font-mono text-[10px] truncate">
-                        SHA-256: {archivo.hashSha256.substring(0, 24)}... •{' '}
-                        {(archivo.peso / 1024).toFixed(1)} KB
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {archivo.nombre}
+                        </p>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            index === 0
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {index === 0 ? 'Principal' : 'Complementario'}
+                        </span>
+                      </div>
+                      <p className="text-slate-500 font-mono text-[10px] truncate mt-0.5">
+                        SHA-256: {archivo.hashSha256.substring(0, 24)}... • {formatearTamano(archivo.peso)}
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveArchivo(index)}
-                    disabled={isSubmitting}
-                    className="ml-3 shrink-0 rounded px-2 py-1 font-bold text-red-600 hover:bg-red-50 cursor-pointer"
-                  >
-                    Eliminar
-                  </button>
+                  <div className="ml-3 flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerReplace(index)}
+                      disabled={isSubmitting || isUploading}
+                      className="rounded px-2 py-1 font-bold text-[#006EC7] hover:bg-blue-50 cursor-pointer disabled:opacity-50"
+                    >
+                      Reemplazar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveArchivo(index)}
+                      disabled={isSubmitting || isUploading}
+                      className="rounded px-2 py-1 font-bold text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -477,17 +732,17 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
         <button
           type="button"
           onClick={onBack}
-          disabled={isSubmitting}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 cursor-pointer"
+          disabled={isSubmitting || isUploading}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 cursor-pointer disabled:opacity-50"
         >
           ← Anterior
         </button>
 
         <button
           type="submit"
-          disabled={!isValid || isSubmitting}
+          disabled={!isValid || isSubmitting || isUploading}
           className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg px-6 py-2.5 text-xs font-bold text-white shadow-xs transition ${
-            isValid && !isSubmitting
+            isValid && !isSubmitting && !isUploading
               ? 'bg-[#006EC7] hover:bg-[#005ba3] cursor-pointer'
               : 'bg-slate-300 text-slate-500 cursor-not-allowed'
           }`}

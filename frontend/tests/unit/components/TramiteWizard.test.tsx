@@ -392,8 +392,9 @@ describe('T-FE-MPV-17: Pruebas de Integración de Componentes - TramiteWizard', 
     expect(screen.getByText(/valeria\.rios@iestpsuiza\.edu\.pe/i)).toBeInTheDocument();
     expect(screen.getByText('942123456')).toBeInTheDocument();
 
-    // 2. Resumen Procedimiento
-    expect(screen.getByText('00000000-0000-0000-0000-000000000002')).toBeInTheDocument();
+    // 2. Resumen Procedimiento (muestra nombre legible sin exponer el UUID técnico)
+    expect(screen.getByText('Titulo (Direccion)')).toBeInTheDocument();
+    expect(screen.queryByText('00000000-0000-0000-0000-000000000002')).not.toBeInTheDocument();
     expect(screen.getByText(/Folios:/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Constancia de Egresado y No Adeudo Institucional/i)

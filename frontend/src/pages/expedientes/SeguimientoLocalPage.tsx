@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { Download, LoaderCircle } from 'lucide-react';
 type Actuacion={movimientoId:string;secuencia:string;fechaHora:string;evento:string;estadoAnterior:string;estadoNuevo:string};
-type Documento={id:string;nombreArchivo:string;downloadUrl:string};
+type Documento={id:string;nombreArchivo:string;tamanoBytes?:number;sha256?:string;downloadUrl:string};
 function DescargarPdf({documento}: {documento:Documento}) {
  const [abriendo,setAbriendo]=useState(false);
  useEffect(()=>{
@@ -12,7 +12,14 @@ function DescargarPdf({documento}: {documento:Documento}) {
   return ()=>window.removeEventListener('focus',volver);
  },[]);
  return <li className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-  <p className="mb-3 break-words text-sm font-medium text-slate-700">{documento.nombreArchivo}</p>
+  <p className="mb-1 break-words text-sm font-medium text-slate-700">{documento.nombreArchivo}</p>
+  {(documento.tamanoBytes || documento.sha256) && (
+    <p className="mb-3 font-mono text-xs text-slate-500 break-all">
+      {documento.tamanoBytes ? `${(documento.tamanoBytes / 1024).toFixed(1)} KB` : ''}
+      {documento.tamanoBytes && documento.sha256 ? ' · ' : ''}
+      {documento.sha256 ? `SHA-256: ${documento.sha256}` : ''}
+    </p>
+  )}
   <a href={documento.downloadUrl} target="_blank" rel="noreferrer"
    onClick={()=>setAbriendo(true)} aria-describedby={'descarga-'+documento.id}
    className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg bg-blue-700 px-6 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 active:bg-blue-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 focus-visible:ring-offset-2 sm:w-auto">
@@ -39,5 +46,10 @@ export default function SeguimientoLocalPage(){
   <ul aria-label="Documentos adjuntos" className="my-5 space-y-3">{documentos.map(d=><DescargarPdf key={d.id} documento={d}/>)}</ul>
   {error&&<p role="alert">{error}</p>}<ol>{items.map(a=><li key={a.movimientoId} className="border p-4 my-4">
    <strong>{a.evento}</strong><p>{a.estadoAnterior} → {a.estadoNuevo}</p><p>{new Date(a.fechaHora).toLocaleString()}</p><p>Secuencia {a.secuencia}</p>
-  </li>)}</ol><Link to="/tramite/mesa-partes-virtual">Volver a mesa de partes</Link></main>;
+  </li>)}</ol>
+  <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-blue-700">
+    <Link to="/expedientes" className="hover:underline">← Volver a expedientes</Link>
+    <Link to="/tramite" className="hover:underline">Volver a mesa de partes</Link>
+  </div>
+ </main>;
 }

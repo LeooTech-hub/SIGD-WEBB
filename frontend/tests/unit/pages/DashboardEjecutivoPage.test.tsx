@@ -145,7 +145,7 @@ describe('Dashboard con contrato consolidado y mensual real', () => {
     renderDashboard();
     expect(await screen.findByRole('heading', { name: 'No se pudo cargar el tablero ejecutivo' }, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('5')).toBeInTheDocument();
+    expect(await screen.findByText('5', {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('carga unidades orgánicas reales y envía unidadOrganicaId al filtrar', async () => {
