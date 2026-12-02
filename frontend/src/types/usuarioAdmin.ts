@@ -58,10 +58,19 @@ export interface FiltrosUsuarios {
   areaId: string;
   rolId: string;
   estado: EstadoUsuario | "Todos";
+  pagina?: number;
+  limite?: number;
+}
+
+export interface PaginacionUsuarios {
+  pagina: number;
+  limite: number;
+  total: number;
+  totalPaginas: number;
 }
 
 export const FILTROS_USUARIOS_INICIALES: FiltrosUsuarios = {
-  busqueda: "", areaId: "", rolId: "", estado: "Todos",
+  busqueda: "", areaId: "", rolId: "", estado: "Todos", pagina: 1, limite: 20,
 };
 
 export const DEBOUNCE_BUSQUEDA_MS = 300;

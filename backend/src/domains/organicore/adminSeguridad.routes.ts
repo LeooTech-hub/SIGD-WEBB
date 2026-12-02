@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { autorizarPermisos, PERMISOS_RBAC } from '../../core/auth/auth.guard.js';
 import { cuentaActual } from '../../core/auth/cuenta-actual.js';
-import { ForbiddenError } from '../../shared/domain/errors/index.js';
+import { ForbiddenError, UnauthorizedError } from '../../shared/domain/errors/index.js';
 import { crearAdminConfiguracionService } from './adminConfiguracion.service.js';
 
 const politicasSchema = z.object({
@@ -30,7 +30,7 @@ export function crearRouterAdminSeguridad(pool: Pool): Router {
       throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede modificar las políticas de seguridad.' });
     }
     const usuarioId = req.cuentaActual?.idUsuario;
-    if (!usuarioId) throw new Error('La identidad autenticada es requerida.');
+    if (!usuarioId) throw new UnauthorizedError({ detail: 'La identidad autenticada es requerida.' });
     res.json(await service.guardarPoliticas(politicasSchema.parse(req.body), usuarioId));
   });
   router.get('/intentos', autorizarPermisos(pool, PERMISOS_RBAC.AUDITORIA_LEER), async (req, res) => {
@@ -42,7 +42,7 @@ export function crearRouterAdminSeguridad(pool: Pool): Router {
   });
   router.post('/cuentas/:id/desbloquear', autorizarPermisos(pool, PERMISOS_RBAC.USUARIOS_GESTIONAR), async (req, res) => {
     const usuarioId = req.cuentaActual?.idUsuario;
-    if (!usuarioId) throw new Error('La identidad autenticada es requerida.');
+    if (!usuarioId) throw new UnauthorizedError({ detail: 'La identidad autenticada es requerida.' });
     const id = idSchema.parse(req.params.id);
     const { justificacion } = desbloqueoSchema.parse(req.body);
     res.json(await service.desbloquearCuenta(id, justificacion, usuarioId));
@@ -57,7 +57,7 @@ export function crearRouterAdminSeguridad(pool: Pool): Router {
       throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede revocar sesiones activas.' });
     }
     const usuarioId = req.cuentaActual?.idUsuario;
-    if (!usuarioId) throw new Error('La identidad autenticada es requerida.');
+    if (!usuarioId) throw new UnauthorizedError({ detail: 'La identidad autenticada es requerida.' });
     const id = idSchema.parse(req.params.id);
     const { justificacion } = desbloqueoSchema.parse(req.body);
     res.json(await service.revocarSesion(id, justificacion, usuarioId));

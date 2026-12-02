@@ -20,6 +20,10 @@ export function errorMiddleware(error: unknown, req: Request, res: Response, _ne
   }
 
   res.setHeader(CONTEXT_HEADER, correlation_id);
+  if (serializado.status === 503) {
+    // Indisponibilidad transitoria: el cliente puede reintentar.
+    res.setHeader('Retry-After', '5');
+  }
 
   const ahoraIso = new Date().toISOString();
 
@@ -51,6 +55,7 @@ function titleForStatus(status: number, code: string): string {
     409: 'Conflict',
     422: 'Unprocessable Entity',
     500: 'Internal Server Error',
+    503: 'Service Unavailable',
   };
   return (map[status] ?? code) as string;
 }

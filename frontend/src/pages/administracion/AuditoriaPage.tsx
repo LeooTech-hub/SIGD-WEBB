@@ -24,6 +24,7 @@ export default function AuditoriaPage() {
     seleccionado,
     setSeleccionado,
     exportarCsv,
+    isExporting,
     isLoading,
     isError,
     errorMessage,
@@ -125,11 +126,11 @@ export default function AuditoriaPage() {
 
             <div>
               <label className="mb-2 block text-sm font-semibold" htmlFor="audit-from">Desde</label>
-              <input id="audit-from" type="date" value={desde} onChange={(event) => { setPagina(0); setDesde(event.target.value); }} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+              <input id="audit-from" type="date" max={hasta || undefined} value={desde} onChange={(event) => { setPagina(0); setDesde(event.target.value); }} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
             </div>
             <div>
               <label className="mb-2 block text-sm font-semibold" htmlFor="audit-to">Hasta</label>
-              <input id="audit-to" type="date" value={hasta} onChange={(event) => { setPagina(0); setHasta(event.target.value); }} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+              <input id="audit-to" type="date" min={desde || undefined} value={hasta} onChange={(event) => { setPagina(0); setHasta(event.target.value); }} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
             </div>
 
             <div>
@@ -156,10 +157,11 @@ export default function AuditoriaPage() {
             <div className="flex items-end">
               <button
                 type="button"
+                disabled={isExporting}
                 onClick={exportarCsv}
-                className="w-full rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                className="w-full rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
               >
-                Exportar CSV
+                {isExporting ? "Exportando..." : "Exportar CSV"}
               </button>
             </div>
           </div>

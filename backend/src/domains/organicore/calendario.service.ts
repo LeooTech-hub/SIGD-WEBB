@@ -204,23 +204,42 @@ export function esDueloNacional(fecha: string, calendario: readonly DiaCalendari
   return tipoFeriadoDe(fecha, calendario) === 'DUELO_NACIONAL';
 }
 
+export const DIAS_LABORALES_POR_DEFECTO: readonly number[] = [1, 2, 3, 4, 5];
+
+function esDiaDescansoSemanal(
+  fecha: string,
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
+): boolean {
+  const dia = diaSemana(fecha);
+  const iso = dia === 0 ? 7 : dia;
+  return !diasLaborales.includes(iso);
+}
+
 /**
  * ¿La fecha es un día laborable? (Art. 143 LPAG)
- * Falso si es sábado, domingo, feriado nacional, feriado regional de Ucayali,
- * feriado institucional, duelo nacional o si el calendario así lo declara.
+ * Falso si no pertenece a los días laborales configurados (por defecto sáb/dom),
+ * o si existe feriado/excepción no laborable vigente en el calendario.
  */
-export function esDiaLaborable(fecha: string, calendario: readonly DiaCalendario[] = []): boolean {
+export function esDiaLaborable(
+  fecha: string,
+  calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
+): boolean {
   if (!esFechaValida(fecha)) {
     return false;
   }
-  if (esFinDeSemana(fecha)) {
+  if (esDiaDescansoSemanal(fecha, diasLaborales)) {
     return false;
   }
   return buscarDia(fecha, indexarCalendario(calendario)) === null;
 }
 
-function esHabilEnIndice(fecha: string, indice: ReadonlyMap<string, DiaCalendario>): boolean {
-  if (esFinDeSemana(fecha)) {
+function esHabilEnIndice(
+  fecha: string,
+  indice: ReadonlyMap<string, DiaCalendario>,
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
+): boolean {
+  if (esDiaDescansoSemanal(fecha, diasLaborales)) {
     return false;
   }
   return buscarDia(fecha, indice) === null;
@@ -237,6 +256,7 @@ export function contarDiasHabiles(
   desde: string,
   hasta: string,
   calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
 ): number {
   if (!esFechaValida(desde) || !esFechaValida(hasta)) {
     throw new RangeError('Las fechas del rango deben ser válidas y tener formato YYYY-MM-DD.');
@@ -253,7 +273,7 @@ export function contarDiasHabiles(
 
   let total = 0;
   for (let instante = menor; instante < mayor; instante += DIAS_POR_MS) {
-    if (esHabilEnIndice(aFechaIso(instante + DIAS_POR_MS), indice)) {
+    if (esHabilEnIndice(aFechaIso(instante + DIAS_POR_MS), indice, diasLaborales)) {
       total += 1;
     }
   }
@@ -270,6 +290,7 @@ export function sumarDiasHabiles(
   desde: string,
   diasHabiles: number,
   calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
 ): string {
   if (!esFechaValida(desde)) {
     throw new RangeError('La fecha de inicio debe ser válida y tener formato YYYY-MM-DD.');
@@ -283,7 +304,7 @@ export function sumarDiasHabiles(
   let restantes = diasHabiles;
   while (restantes > 0) {
     instante += DIAS_POR_MS;
-    if (esHabilEnIndice(aFechaIso(instante), indice)) {
+    if (esHabilEnIndice(aFechaIso(instante), indice, diasLaborales)) {
       restantes -= 1;
     }
   }
@@ -291,13 +312,23 @@ export function sumarDiasHabiles(
 }
 
 /** Primera fecha laborable estrictamente posterior a `fecha` (regla del Art. 138). */
-export function proximoDiaHabil(fecha: string, calendario: readonly DiaCalendario[] = []): string {
-  return sumarDiasHabiles(fecha, 1, calendario);
+export function proximoDiaHabil(
+  fecha: string,
+  calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
+): string {
+  return sumarDiasHabiles(fecha, 1, calendario, diasLaborales);
 }
 
 /** Primera fecha laborable igual o posterior a `fecha`. */
-export function primerDiaHabil(fecha: string, calendario: readonly DiaCalendario[] = []): string {
-  return esDiaLaborable(fecha, calendario) ? fecha : proximoDiaHabil(fecha, calendario);
+export function primerDiaHabil(
+  fecha: string,
+  calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
+): string {
+  return esDiaLaborable(fecha, calendario, diasLaborales)
+    ? fecha
+    : proximoDiaHabil(fecha, calendario, diasLaborales);
 }
 
 /**
@@ -309,6 +340,7 @@ export function listarDiasNoLaborables(
   desde: string,
   hasta: string,
   calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
 ): string[] {
   if (!esFechaValida(desde) || !esFechaValida(hasta)) {
     throw new RangeError('Las fechas del rango deben ser válidas y tener formato YYYY-MM-DD.');
@@ -323,7 +355,7 @@ export function listarDiasNoLaborables(
   const resultado: string[] = [];
   for (let instante = inicio; instante <= fin; instante += DIAS_POR_MS) {
     const fecha = aFechaIso(instante);
-    if (!esHabilEnIndice(fecha, indice)) {
+    if (!esHabilEnIndice(fecha, indice, diasLaborales)) {
       resultado.push(fecha);
     }
   }
@@ -335,8 +367,9 @@ export function listarDiasLaborables(
   desde: string,
   hasta: string,
   calendario: readonly DiaCalendario[] = [],
+  diasLaborales: readonly number[] = DIAS_LABORALES_POR_DEFECTO,
 ): string[] {
-  const noLaborables = new Set(listarDiasNoLaborables(desde, hasta, calendario));
+  const noLaborables = new Set(listarDiasNoLaborables(desde, hasta, calendario, diasLaborales));
   const inicio = aInstanteUtc(desde);
   const fin = aInstanteUtc(hasta);
   const resultado: string[] = [];
@@ -508,6 +541,31 @@ export const esquemaFeriadoExcepcional = z
   }));
 
 export type FeriadoExcepcionalInput = z.infer<typeof esquemaFeriadoExcepcional>;
+
+export const esquemaActualizarFeriado = z
+  .object({
+    descripcion: z
+      .string()
+      .trim()
+      .min(5, 'La descripción debe tener al menos 5 caracteres.')
+      .max(200, 'La descripción no puede superar los 200 caracteres.'),
+    tipo_feriado: esquemaTipoFeriado.optional(),
+    unidad_territorial: esquemaUnidadTerritorial.optional(),
+    es_laborable: z.boolean().optional(),
+    base_legal: z.string().trim().max(500, 'La base legal no puede superar los 500 caracteres.').nullable().optional(),
+  })
+  .strict()
+  .superRefine((datos, ctx) => {
+    if (datos.es_laborable === true && !datos.base_legal) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['base_legal'],
+        message: 'Toda habilitación laborable requiere la resolución que la autoriza.',
+      });
+    }
+  });
+
+export type ActualizarFeriadoInput = z.infer<typeof esquemaActualizarFeriado>;
 
 /** Query de `GET /api/v1/admin/calendario-laboral` (#48). */
 export const esquemaConsultaCalendario = z
@@ -827,30 +885,123 @@ export class CalendarioService {
   }
 
   public async cambiarVigencia(id: string, activo: boolean): Promise<void> {
-    const resultado = await this.pool.query(
-      'UPDATE sigd_org.calendario_laboral SET activo = $2, actualizado_en = now() WHERE id_calendario = $1',
-      [id, activo],
-    );
-    if (!resultado.rowCount) {
-      throw new NotFoundError({ message: 'El registro del calendario no existe.' });
-    }
     if (typeof this.pool.connect === 'function') {
-      const contexto = getRequestContext();
-      await this.pool.query(
-        `INSERT INTO sigd_audit.bitacora_auditoria
-           (correlation_id, usuario_id, ip_origen, user_agent, esquema, tabla, operacion, datos_antes, datos_despues)
-         VALUES ($1, $2, $3, $4, 'sigd_org', 'calendario_laboral', 'UPDATE', $5::jsonb, $6::jsonb)`,
-        [
-          contexto?.correlation_id ?? '00000000-0000-4000-8000-000000000000',
-          contexto?.usuario_id ?? null,
-          contexto?.ip_origen ?? null,
-          contexto?.user_agent ?? null,
-          JSON.stringify({ id_calendario: id, activo: !activo }),
-          JSON.stringify({ evento: 'CORRECTO', id_calendario: id, activo }),
-        ],
-      ).catch(() => undefined);
+      const cliente = await this.pool.connect();
+      try {
+        await cliente.query('BEGIN');
+        const previo = await cliente.query<{ id_calendario: string; activo: boolean }>(
+          'SELECT id_calendario, activo FROM sigd_org.calendario_laboral WHERE id_calendario = $1 FOR UPDATE',
+          [id],
+        );
+        if (!previo.rows[0]) {
+          throw new NotFoundError({ message: 'El registro del calendario no existe.' });
+        }
+        await cliente.query(
+          'UPDATE sigd_org.calendario_laboral SET activo = $2, actualizado_en = now() WHERE id_calendario = $1',
+          [id, activo],
+        );
+        await registrarMutacion(cliente, {
+          esquema: 'sigd_org',
+          tabla: 'calendario_laboral',
+          operacion: 'UPDATE',
+          datos_antes: previo.rows[0],
+          datos_despues: { evento: 'CORRECTO', id_calendario: id, activo },
+        });
+        await cliente.query('COMMIT');
+      } catch (error) {
+        await cliente.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        cliente.release();
+      }
+    } else {
+      const resultado = await this.pool.query(
+        'UPDATE sigd_org.calendario_laboral SET activo = $2, actualizado_en = now() WHERE id_calendario = $1',
+        [id, activo],
+      );
+      if (!resultado.rowCount) {
+        throw new NotFoundError({ message: 'El registro del calendario no existe.' });
+      }
     }
     this.invalidarCache();
+  }
+
+  public async actualizarFeriado(
+    id: string,
+    entrada: ActualizarFeriadoInput,
+  ): Promise<DiaCalendario> {
+    const cliente = await this.pool.connect();
+    try {
+      await cliente.query('BEGIN');
+      const previoRes = await cliente.query<FilaCalendario>(
+        `${SELECCION.replace('FROM sigd_org.calendario_laboral AS c', 'FROM sigd_org.calendario_laboral AS c')} WHERE c.id_calendario = $1 FOR UPDATE`,
+        [id],
+      );
+      const previo = previoRes.rows[0];
+      if (!previo) {
+        throw new NotFoundError({ message: 'El registro del calendario no existe.' });
+      }
+      const esLaborable = entrada.es_laborable ?? previo.es_laborable;
+      const tipoFeriado = esLaborable ? null : (entrada.tipo_feriado ?? previo.tipo_feriado ?? 'INSTITUCIONAL');
+      const unidadTerritorial = entrada.unidad_territorial ?? previo.unidad_territorial;
+      const baseLegal = entrada.base_legal !== undefined ? entrada.base_legal : previo.base_legal;
+      if (esLaborable && !baseLegal) {
+        throw new ValidationError({
+          invalidParams: [{ name: 'base_legal', reason: 'Toda habilitación laborable requiere la resolución que la autoriza.' }],
+        });
+      }
+      const actualizado = await cliente.query<FilaCalendario>(
+        `UPDATE sigd_org.calendario_laboral
+            SET descripcion = $2,
+                tipo_feriado = $3,
+                unidad_territorial = $4,
+                es_laborable = $5,
+                base_legal = $6,
+                actualizado_en = now()
+          WHERE id_calendario = $1
+          RETURNING id_calendario, to_char(fecha, 'YYYY-MM-DD') AS fecha, anio,
+                    tipo_feriado, descripcion, unidad_territorial, es_laborable, base_legal, activo`,
+        [id, entrada.descripcion.trim(), tipoFeriado, unidadTerritorial, esLaborable, baseLegal],
+      );
+      const fila = actualizado.rows[0];
+      await registrarMutacion(cliente, {
+        esquema: 'sigd_org',
+        tabla: 'calendario_laboral',
+        operacion: 'UPDATE',
+        datos_antes: previo,
+        datos_despues: { evento: 'CORRECTO', ...fila },
+      });
+      await cliente.query('COMMIT');
+      this.invalidarCache();
+      return mapearFila(fila);
+    } catch (error) {
+      await cliente.query('ROLLBACK').catch(() => undefined);
+      const pgErr = error as { code?: string };
+      if (pgErr?.code === '23505') {
+        throw new ConflictError({
+          code: 'FERIADO_DUPLICADO',
+          message: 'Ya existe un registro en el calendario para esa fecha y unidad territorial.',
+        });
+      }
+      throw error;
+    } finally {
+      cliente.release();
+    }
+  }
+
+  private async obtenerDiasLaboralesConfigurados(): Promise<readonly number[]> {
+    try {
+      const { rows } = await this.pool.query<{ dias_laborales?: unknown }>(
+        'SELECT dias_laborales FROM sigd_org.configuracion_jornada WHERE singleton = TRUE',
+      );
+      const dias = rows[0]?.dias_laborales;
+      if (Array.isArray(dias) && dias.length > 0 && dias.every((d) => typeof d === 'number' && d >= 1 && d <= 7)) {
+        return dias;
+      }
+    } catch {
+      // Degradación documentada a Lunes-Viernes si no hay configuración de jornada.
+    }
+    return DIAS_LABORALES_POR_DEFECTO;
   }
 
   /** Calcula el vencimiento y días no laborables de un plazo en días hábiles (Art. 143 LPAG). */
@@ -873,15 +1024,18 @@ export class CalendarioService {
         invalidParams: [{ name: 'diasHabiles', reason: 'Los días hábiles deben estar entre 1 y 365.' }],
       });
     }
-    const vigente = await this.obtenerCalendario();
-    const fechaVencimiento = sumarDiasHabiles(fechaInicio, diasHabiles, vigente);
+    const [vigente, diasLaborales] = await Promise.all([
+      this.obtenerCalendario(),
+      this.obtenerDiasLaboralesConfigurados(),
+    ]);
+    const fechaVencimiento = sumarDiasHabiles(fechaInicio, diasHabiles, vigente, diasLaborales);
     return {
       fecha_inicio: fechaInicio,
       dias_habiles: diasHabiles,
-      es_dia_laborable_inicio: esDiaLaborable(fechaInicio, vigente),
-      primer_dia_habil: primerDiaHabil(fechaInicio, vigente),
+      es_dia_laborable_inicio: esDiaLaborable(fechaInicio, vigente, diasLaborales),
+      primer_dia_habil: primerDiaHabil(fechaInicio, vigente, diasLaborales),
       fecha_vencimiento: fechaVencimiento,
-      dias_no_laborables: listarDiasNoLaborables(fechaInicio, fechaVencimiento, vigente),
+      dias_no_laborables: listarDiasNoLaborables(fechaInicio, fechaVencimiento, vigente, diasLaborales),
       corte_lpag: '16:30',
     };
   }

@@ -21,6 +21,7 @@ import type {
   CrearUsuarioDTO,
   EstadoUsuario,
   FiltrosUsuarios,
+  PaginacionUsuarios,
   UpdateEstadoDTO,
   UpdateUsuarioDTO,
   Usuario,
@@ -139,23 +140,58 @@ function extraerUsuarios(payload: unknown): unknown[] {
   return [];
 }
 
-export async function listarUsuarios(
+export interface ResultadoUsuariosPaginado {
+  datos: Usuario[];
+  paginacion: PaginacionUsuarios;
+}
+
+export async function listarUsuariosPaginado(
   filtros: FiltrosUsuarios,
   signal?: AbortSignal,
-): Promise<Usuario[]> {
+): Promise<ResultadoUsuariosPaginado> {
+  const pagina = filtros.pagina ?? 1;
+  const limite = filtros.limite ?? 20;
   const response = await apiClient.get(RUTA_CANONICA_USUARIOS, {
     params: {
       busqueda: filtros.busqueda || undefined,
       areaId: filtros.areaId || undefined,
       rolId: filtros.rolId || undefined,
       estado: filtros.estado === "Todos" ? undefined : filtros.estado.toUpperCase(),
+      pagina,
+      limite,
     },
     signal,
   });
 
-  return extraerUsuarios(response.data)
+  const datos = extraerUsuarios(response.data)
     .map((valor) => normalizarUsuario(valor))
     .filter((usuario): usuario is Usuario => usuario !== null);
+
+  const crudo = typeof response.data === "object" && response.data !== null
+    ? (response.data as Record<string, unknown>).paginacion
+    : undefined;
+  const pag = typeof crudo === "object" && crudo !== null ? (crudo as Record<string, unknown>) : {};
+  const total = typeof pag.total === "number" ? pag.total : datos.length;
+  const totalPaginas = typeof pag.totalPaginas === "number"
+    ? pag.totalPaginas
+    : total > 0 ? Math.ceil(total / limite) : 0;
+
+  return {
+    datos,
+    paginacion: {
+      pagina: typeof pag.pagina === "number" ? pag.pagina : pagina,
+      limite: typeof pag.limite === "number" ? pag.limite : limite,
+      total,
+      totalPaginas,
+    },
+  };
+}
+
+export async function listarUsuarios(
+  filtros: FiltrosUsuarios,
+  signal?: AbortSignal,
+): Promise<Usuario[]> {
+  return (await listarUsuariosPaginado(filtros, signal)).datos;
 }
 
 export async function actualizarUsuario(
@@ -212,10 +248,10 @@ export async function conmutarEstadoUsuario(
 
 export function useUsuariosQuery(
   filtros: FiltrosUsuarios,
-): UseQueryResult<Usuario[], Error> {
+): UseQueryResult<ResultadoUsuariosPaginado, Error> {
   return useQuery({
     queryKey: usuariosAdminKeys.lista(filtros),
-    queryFn: ({ signal }) => listarUsuarios(filtros, signal),
+    queryFn: ({ signal }) => listarUsuariosPaginado(filtros, signal),
     staleTime: 30_000,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -235,7 +271,7 @@ export function useCrearUsuarioMutation(): UseMutationResult<Usuario, ApiHttpErr
 // El snapshot guarda cada lista por su propia clave: la tabla vive en varias
 // claves (una por combinación de filtros) y revertir exige restaurarlas todas.
 type ContextoActualizacion = {
-  instantanea: Array<[readonly unknown[], Usuario[] | undefined]>;
+  instantanea: Array<[readonly unknown[], ResultadoUsuariosPaginado | undefined]>;
 };
 
 export function useActualizarUsuarioMutation(): UseMutationResult<
@@ -254,7 +290,7 @@ export function useActualizarUsuarioMutation(): UseMutationResult<
       await queryClient.cancelQueries({ queryKey: usuariosAdminKeys.todos });
 
       // 2. Snapshot del estado previo para poder revertir
-      const instantanea = queryClient.getQueriesData<Usuario[]>({
+      const instantanea = queryClient.getQueriesData<ResultadoUsuariosPaginado>({
         queryKey: usuariosAdminKeys.todos,
       });
 

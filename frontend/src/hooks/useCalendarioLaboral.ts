@@ -81,6 +81,7 @@ export function useCalendarioLaboral() {
   const [nombreNuevo, setNombreNuevo] = useState("");
   const [tipoFeriadoNuevo, setTipoFeriadoNuevo] = useState<TipoFeriado>("INSTITUCIONAL");
   const [baseLegalNueva, setBaseLegalNueva] = useState("");
+  const [feriadoEditandoId, setFeriadoEditandoId] = useState<string | null>(null);
   const [resultadoPlazo, setResultadoPlazo] = useState<ResultadoPlazoLpag | null>(null);
   const [calculandoPlazo, setCalculandoPlazo] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -126,8 +127,26 @@ export function useCalendarioLaboral() {
     setDias((actuales) => actuales.map((dia, posicion) => posicion === indice ? { ...dia, activo: !dia.activo } : dia));
   }
 
+  function iniciarEdicionFeriado(feriado: Feriado) {
+    setFeriadoEditandoId(feriado.id);
+    setFechaNueva(feriado.fecha);
+    setNombreNuevo(feriado.nombre);
+    setTipoFeriadoNuevo((feriado.tipoFeriado as TipoFeriado) || "INSTITUCIONAL");
+    setBaseLegalNueva(feriado.baseLegal ?? "");
+    setError(null);
+    setMensaje("");
+  }
+
+  function cancelarEdicionFeriado() {
+    setFeriadoEditandoId(null);
+    setFechaNueva("");
+    setNombreNuevo("");
+    setTipoFeriadoNuevo("INSTITUCIONAL");
+    setBaseLegalNueva("");
+  }
+
   async function agregarFeriado() {
-    if (!fechaNueva) {
+    if (!feriadoEditandoId && !fechaNueva) {
       setError(new Error("Seleccione la fecha del feriado."));
       return;
     }
@@ -137,22 +156,33 @@ export function useCalendarioLaboral() {
     }
     setIsSaving(true); setError(null); setMensaje("");
     try {
-      const anioFecha = Number(fechaNueva.slice(0, 4));
-      await apiClient.post("/api/v1/admin/calendario-laboral/feriado-excepcional", {
-        fecha: fechaNueva,
-        descripcion: nombreNuevo.trim(),
-        tipo_feriado: tipoFeriadoNuevo,
-        ...(baseLegalNueva.trim() ? { base_legal: baseLegalNueva.trim() } : {}),
-      });
-      if (Number.isInteger(anioFecha) && anioFecha !== anio) {
-        setAnio(anioFecha);
-      } else {
+      if (feriadoEditandoId) {
+        await apiClient.put(`/api/v1/admin/calendario-laboral/${feriadoEditandoId}`, {
+          descripcion: nombreNuevo.trim(),
+          tipo_feriado: tipoFeriadoNuevo,
+          base_legal: baseLegalNueva.trim() || null,
+        });
         await cargar(anio);
+        cancelarEdicionFeriado();
+        setMensaje("Feriado actualizado en PostgreSQL.");
+      } else {
+        const anioFecha = Number(fechaNueva.slice(0, 4));
+        await apiClient.post("/api/v1/admin/calendario-laboral/feriado-excepcional", {
+          fecha: fechaNueva,
+          descripcion: nombreNuevo.trim(),
+          tipo_feriado: tipoFeriadoNuevo,
+          ...(baseLegalNueva.trim() ? { base_legal: baseLegalNueva.trim() } : {}),
+        });
+        if (Number.isInteger(anioFecha) && anioFecha !== anio) {
+          setAnio(anioFecha);
+        } else {
+          await cargar(anio);
+        }
+        setFechaNueva(""); setNombreNuevo(""); setBaseLegalNueva("");
+        setMensaje("Feriado guardado en PostgreSQL.");
       }
-      setFechaNueva(""); setNombreNuevo(""); setBaseLegalNueva("");
-      setMensaje("Feriado guardado en PostgreSQL.");
     } catch (causa) {
-      setError(errorDesdeCausa(causa, "No se pudo guardar el feriado."));
+      setError(errorDesdeCausa(causa, feriadoEditandoId ? "No se pudo actualizar el feriado." : "No se pudo guardar el feriado."));
     } finally { setIsSaving(false); }
   }
 
@@ -208,7 +238,8 @@ export function useCalendarioLaboral() {
     anio, setAnio,
     dias, alternarDia, horaInicio, setHoraInicio, horaFin, setHoraFin,
     horaCorteRecepcion, setHoraCorteRecepcion, zonaHoraria, setZonaHoraria,
-    feriados, agregarFeriado, quitarFeriado, fechaNueva, setFechaNueva,
+    feriados, agregarFeriado, quitarFeriado, iniciarEdicionFeriado, cancelarEdicionFeriado, feriadoEditandoId,
+    fechaNueva, setFechaNueva,
     nombreNuevo, setNombreNuevo, tipoFeriadoNuevo, setTipoFeriadoNuevo,
     baseLegalNueva, setBaseLegalNueva,
     resultadoPlazo, calculandoPlazo, consultarPlazo,

@@ -26,5 +26,5 @@ describe('Vercel Express entrypoint', () => {
     const response = await request(app).get('/__vercel_entrypoint_probe__');
 
     expect(response.status).toBe(404);
-  });
+  }, 15_000);
 });

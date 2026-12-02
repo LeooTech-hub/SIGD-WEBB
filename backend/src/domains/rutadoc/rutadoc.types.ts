@@ -65,6 +65,8 @@ export interface ResultadoBandeja {
 export interface ActorRutaDoc {
   id: string;
   roles: readonly string[];
+  /** Permisos vigentes resueltos desde PostgreSQL para el perfil activo. */
+  permisos?: readonly string[];
   /** Unidad derivada por el proveedor de identidad verificado, si está disponible. */
   unidadOrganicaId?: string | null;
   /** La visibilidad fina queda a cargo del proveedor de autenticación. */

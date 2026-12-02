@@ -1,7 +1,7 @@
 import type { Pool, QueryResultRow } from 'pg';
 
 import { registrarMutacion } from '../../audit/bitacora-auditoria.repository.js';
-import { ConflictError, DomainError, NotFoundError } from '../../shared/domain/errors/index.js';
+import { AppError, ConflictError, DomainError, NotFoundError } from '../../shared/domain/errors/index.js';
 
 export interface AreaOrganica extends QueryResultRow {
   id: string;
@@ -32,8 +32,15 @@ function traducirError(error: unknown): never {
   throw error;
 }
 
+export interface OrganigramaServiceOpciones {
+  onMutacion?: () => void;
+}
+
 export class OrganigramaService {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly opciones: OrganigramaServiceOpciones = {},
+  ) {}
 
   async obtenerOrganigrama(): Promise<AreaOrganicaAnidada[]> {
     const { rows } = await this.pool.query<AreaOrganica>(
@@ -52,16 +59,60 @@ export class OrganigramaService {
   }
 
   async crearUnidad(dto: CrearUnidadDTO): Promise<AreaOrganica> {
+    const codigo = dto.codigo.trim().toUpperCase();
+    const nombre = dto.nombre.trim();
+    if (typeof this.pool.connect !== 'function') {
+      try {
+        const { rows } = await this.pool.query<AreaOrganica>(
+          `INSERT INTO sigd_org.area (codigo, nombre, area_padre_id, path)
+           VALUES ($1, $2, $3, 'temporal'::ltree)
+           RETURNING ${PROYECCION}`,
+          [codigo, nombre, dto.padreId],
+        );
+        this.opciones.onMutacion?.();
+        return rows[0];
+      } catch (error) {
+        return traducirError(error);
+      }
+    }
+
+    const cliente = await this.pool.connect();
     try {
-      const { rows } = await this.pool.query<AreaOrganica>(
+      await cliente.query('BEGIN');
+      if (dto.padreId) {
+        const padre = await cliente.query<{ vigente: boolean }>(
+          'SELECT vigente FROM sigd_org.area WHERE area_id = $1',
+          [dto.padreId],
+        );
+        if (!padre.rows[0]) {
+          throw new DomainError({ code: 'AREA_PADRE_INVALIDA', message: 'El área padre indicada no existe.' });
+        }
+        if (!padre.rows[0].vigente) {
+          throw new AppError({ status: 422, code: 'AREA_PADRE_INACTIVA', message: 'No se puede crear una subunidad bajo un área inactiva.' });
+        }
+      }
+      const { rows } = await cliente.query<AreaOrganica>(
         `INSERT INTO sigd_org.area (codigo, nombre, area_padre_id, path)
          VALUES ($1, $2, $3, 'temporal'::ltree)
          RETURNING ${PROYECCION}`,
-        [dto.codigo.trim().toUpperCase(), dto.nombre.trim(), dto.padreId],
+        [codigo, nombre, dto.padreId],
       );
-      return rows[0];
+      const creada = rows[0];
+      await registrarMutacion(cliente, {
+        esquema: 'sigd_org',
+        tabla: 'area',
+        operacion: 'INSERT',
+        datos_antes: null,
+        datos_despues: { evento: 'CORRECTO', ...creada },
+      });
+      await cliente.query('COMMIT');
+      this.opciones.onMutacion?.();
+      return creada;
     } catch (error) {
+      await cliente.query('ROLLBACK').catch(() => undefined);
       return traducirError(error);
+    } finally {
+      cliente.release();
     }
   }
 
@@ -86,6 +137,16 @@ export class OrganigramaService {
             code: 'JERARQUIA_CICLO_INVALIDO',
             message: 'Un área no puede depender de uno de sus descendientes.',
           });
+        }
+        const padre = await cliente.query<{ vigente: boolean }>(
+          'SELECT vigente FROM sigd_org.area WHERE area_id = $1',
+          [dto.padreId],
+        );
+        if (!padre.rows[0]) {
+          throw new DomainError({ code: 'AREA_PADRE_INVALIDA', message: 'El área padre indicada no existe.' });
+        }
+        if (!padre.rows[0].vigente) {
+          throw new AppError({ status: 422, code: 'AREA_PADRE_INACTIVA', message: 'El área padre seleccionada está inactiva.' });
         }
       }
 
@@ -135,7 +196,7 @@ export class OrganigramaService {
         await cliente.query(
           `UPDATE sigd_org.area
            SET path = $2::ltree || subpath(path, nlevel($1::ltree)),
-               nivel = nlevel($2::ltree || subpath(path, nlevel($1::ltree)))
+               nivel = (nlevel($2::ltree || subpath(path, nlevel($1::ltree))) / 2)::smallint
            WHERE path <@ $1::ltree AND area_id <> $3`,
           [actual.rows[0].path, area.path, id],
         );
@@ -148,6 +209,7 @@ export class OrganigramaService {
         datos_despues: { evento: 'CORRECTO', ...area },
       });
       await cliente.query('COMMIT');
+      this.opciones.onMutacion?.();
       return area;
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);

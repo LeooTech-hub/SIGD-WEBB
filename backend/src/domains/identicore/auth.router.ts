@@ -68,14 +68,22 @@ async function registrarIntentoAcceso(
     let estadoCuenta: Record<string, unknown> | null = null;
     if (cuenta && evento === 'FALLIDO') {
       const { rows } = await client.query<Record<string, unknown>>(`UPDATE sigd_auth.cuenta_usuario
-        SET intentos_fallidos = CASE WHEN bloqueado_hasta > now() THEN intentos_fallidos ELSE intentos_fallidos + 1 END,
-            bloqueado_hasta = CASE WHEN bloqueado_hasta > now() THEN bloqueado_hasta
-              WHEN intentos_fallidos + 1 >= $2 THEN now() + ($3 * interval '1 minute') ELSE NULL END
+        SET intentos_fallidos = CASE
+              WHEN bloqueado_hasta > now() THEN intentos_fallidos
+              WHEN bloqueado_hasta IS NOT NULL AND bloqueado_hasta <= now() THEN 1
+              ELSE intentos_fallidos + 1
+            END,
+            bloqueado_hasta = CASE
+              WHEN bloqueado_hasta > now() THEN bloqueado_hasta
+              WHEN (CASE WHEN bloqueado_hasta IS NOT NULL AND bloqueado_hasta <= now() THEN 1 ELSE intentos_fallidos + 1 END) >= $2
+                THEN now() + ($3 * interval '1 minute')
+              ELSE NULL
+            END
         WHERE id_usuario=$1 RETURNING intentos_fallidos, bloqueado_hasta`,
       [cuenta.id_usuario, politica.max_intentos_fallidos, politica.minutos_bloqueo]);
       estadoCuenta = rows[0] ?? null;
     } else if (cuenta && evento === 'CORRECTO') {
-      await client.query(`UPDATE sigd_auth.cuenta_usuario SET intentos_fallidos=0, ultimo_acceso=now()
+      await client.query(`UPDATE sigd_auth.cuenta_usuario SET intentos_fallidos=0, bloqueado_hasta=NULL, ultimo_acceso=now()
         WHERE id_usuario=$1`, [cuenta.id_usuario]);
     }
     const contexto = getRequestContext();

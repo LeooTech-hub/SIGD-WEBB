@@ -307,4 +307,36 @@ describe("UsuariosPage — ENT-M05-02 / T-FE-ADM-04 (filtrado y edición de usua
       await screen.findByText("El usuario fue registrado correctamente y ya puede iniciar sesión."),
     ).toBeInTheDocument();
   });
+
+  it("navega páginas del servidor con Siguiente y reinicia a página 1 al filtrar", async () => {
+    const usuario = userEvent.setup();
+    get.mockImplementation((url: string) => url.includes("tablas-maestras")
+      ? Promise.resolve({ data: { catalogos: [
+        { clave: "areas", items: [{ id: AREA_ID, nombre: "Mesa de Partes" }] },
+        { clave: "cargos", items: [{ id: CARGO_ID, nombre: "Asistente Administrativo" }] },
+        { clave: "roles", items: [{ id: ROL_ID, nombre: "Operador" }] },
+      ] } })
+      : Promise.resolve({
+        data: {
+          datos: USUARIOS,
+          paginacion: { pagina: 1, limite: 10, total: 22, totalPaginas: 3 },
+        },
+      }));
+
+    montarConProvider();
+    await screen.findByText("22 cuentas · Página 1 de 3");
+
+    await usuario.click(screen.getByRole("button", { name: "Siguiente" }));
+    await waitFor(() => {
+      const params = get.mock.calls.at(-1)?.[1]?.params as Record<string, unknown>;
+      expect(params.pagina).toBe(2);
+    });
+
+    await usuario.selectOptions(screen.getByLabelText("Estado"), "Activo");
+    await waitFor(() => {
+      const params = get.mock.calls.at(-1)?.[1]?.params as Record<string, unknown>;
+      expect(params.estado).toBe("ACTIVO");
+      expect(params.pagina).toBe(1);
+    });
+  });
 });

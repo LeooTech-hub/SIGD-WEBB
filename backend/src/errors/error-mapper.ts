@@ -1,6 +1,11 @@
 import type { InvalidParam } from '../shared/domain/errors/index.js';
 import { AppError } from '../shared/domain/errors/index.js';
-import { esErrorPostgresql, mapearErrorPostgresql } from './postgres-error-mapper.js';
+import {
+  BD_NO_DISPONIBLE,
+  esErrorConexionBd,
+  esErrorPostgresql,
+  mapearErrorPostgresql,
+} from './postgres-error-mapper.js';
 import { esErrorZod, mapearIssuesZod } from './zod-error-mapper.js';
 
 export interface ErrorSerializado {
@@ -39,6 +44,11 @@ export function serializeError(error: unknown): ErrorSerializado {
   if (esErrorPostgresql(error)) {
     const mapeo = mapearErrorPostgresql(error);
     return { ...mapeo, invalidParams: [] };
+  }
+
+  // Errores de pg-pool sin `code` (timeout de conexión, conexión cortada).
+  if (esErrorConexionBd(error)) {
+    return { ...BD_NO_DISPONIBLE, invalidParams: [] };
   }
 
   return INTERNO;

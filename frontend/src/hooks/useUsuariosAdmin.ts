@@ -26,18 +26,36 @@ function siguienteEstado(estado: EstadoUsuario): EstadoUsuario {
 export function useUsuariosAdmin() {
   const [busqueda, setBusqueda] = useState("");
   const [busquedaAplicada, setBusquedaAplicada] = useState("");
-  const [areaId, setAreaId] = useState("");
-  const [rolId, setRolId] = useState("");
-  const [estado, setEstado] = useState<EstadoUsuario | "Todos">("Todos");
+  const [areaId, setAreaIdState] = useState("");
+  const [rolId, setRolIdState] = useState("");
+  const [estado, setEstadoState] = useState<EstadoUsuario | "Todos">("Todos");
+  const [pagina, setPagina] = useState(1);
+  const limite = FILTROS_USUARIOS_INICIALES.limite ?? 20;
   const [usuarioEditando, setUsuarioEditando] = useState<Usuario | null>(null);
   const [catalogos, setCatalogos] = useState<CatalogosUsuario>(VACIOS);
   const [errorCatalogos, setErrorCatalogos] = useState<Error | null>(null);
 
   useEffect(() => {
     if (busqueda === busquedaAplicada) return;
-    const temporizador = setTimeout(() => setBusquedaAplicada(busqueda), DEBOUNCE_BUSQUEDA_MS);
+    const temporizador = setTimeout(() => {
+      setBusquedaAplicada(busqueda);
+      setPagina(1);
+    }, DEBOUNCE_BUSQUEDA_MS);
     return () => clearTimeout(temporizador);
   }, [busqueda, busquedaAplicada]);
+
+  function setAreaId(valor: string) {
+    setAreaIdState(valor);
+    setPagina(1);
+  }
+  function setRolId(valor: string) {
+    setRolIdState(valor);
+    setPagina(1);
+  }
+  function setEstado(valor: EstadoUsuario | "Todos") {
+    setEstadoState(valor);
+    setPagina(1);
+  }
 
   useEffect(() => {
     let activo = true;
@@ -54,14 +72,16 @@ export function useUsuariosAdmin() {
   }, []);
 
   const filtros = useMemo<FiltrosUsuarios>(
-    () => ({ ...FILTROS_USUARIOS_INICIALES, busqueda: busquedaAplicada, areaId, rolId, estado }),
-    [busquedaAplicada, areaId, rolId, estado],
+    () => ({ ...FILTROS_USUARIOS_INICIALES, busqueda: busquedaAplicada, areaId, rolId, estado, pagina, limite }),
+    [busquedaAplicada, areaId, rolId, estado, pagina, limite],
   );
   const consulta = useUsuariosQuery(filtros);
   const mutacionActualizacion = useActualizarUsuarioMutation();
   const mutacionEstado = useConmutarEstadoMutation();
   const mutacionCreacion = useCrearUsuarioMutation();
-  const usuarios = useMemo(() => consulta.data ?? [], [consulta.data]);
+  const usuarios = useMemo(() => consulta.data?.datos ?? [], [consulta.data]);
+  const totalUsuarios = consulta.data?.paginacion.total ?? usuarios.length;
+  const totalPaginas = consulta.data?.paginacion.totalPaginas ?? (totalUsuarios > 0 ? Math.ceil(totalUsuarios / limite) : 0);
 
   function actualizarUsuario(usuario: Usuario) {
     if (!usuario.areaId || !usuario.cargoId || !usuario.rolIds.length) {
@@ -98,14 +118,14 @@ export function useUsuariosAdmin() {
   }
 
   return {
-    usuarios, totalUsuarios: usuarios.length,
+    usuarios, totalUsuarios, pagina, setPagina, totalPaginas, limite,
     busqueda, setBusqueda, areaId, setAreaId, rolId, setRolId, estado, setEstado,
     usuarioEditando, setUsuarioEditando, actualizarUsuario, conmutarEstado, cambiarEstado,
     crearUsuario: mutacionCreacion.mutateAsync,
     catalogos,
     isLoading: consulta.isLoading, isFetching: consulta.isFetching,
     error: consulta.error ?? errorCatalogos,
-    guardarPendiente: mutacionActualizacion.isPending,
+    guardarPendiente: mutacionActualizacion.isPending || mutacionEstado.isPending || mutacionCreacion.isPending,
     estadoPendiente: mutacionEstado.isPending,
     crearPendiente: mutacionCreacion.isPending,
   };

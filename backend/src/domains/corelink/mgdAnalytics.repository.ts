@@ -19,6 +19,7 @@
 
 import type { Pool, PoolClient } from 'pg';
 import type { ContadoresMgd, ResultadoRefrescoMgd } from './mgdAnalytics.types.js';
+import type { RangoPeriodo } from './reportes.schemas.js';
 
 /** Clave de lock consultivo para serializar los refrescos concurrentes. */
 const LOCK_REFRESCO_MGD = 827_140_051;
@@ -128,53 +129,51 @@ const LIMITE_INFERIOR_POR_TRAMO: Readonly<Record<string, number>> = Object.freez
 });
 
 /**
- * Proyección de contadores crudos.
- *
- * Se piden explícitamente las columnas de auditoría en lugar de `SELECT *`: la
- * forma de la fila es parte del contrato de TypeScript y un `*` cambiaría los
- * tipos en silencio si alguien añadiera una columna a la vista.
+ * Filtro temporal admitido por el repositorio: un mes `YYYY-MM`, un rango
+ * inclusivo de meses, o `null` para todo el histórico.
  */
-const PROYECCION_CONTADORES = `
-  SELECT to_char(periodo, 'YYYY-MM')                                   AS periodo,
-         actualizado_en,
-         n_radicados, n_atendidos, n_archivados, n_resueltos,
-         n_en_tramite, n_observados, n_resueltos_dentro_plazo,
-         horas_habiles_suma
-    FROM sigd_tra.mv_kpis_mgd_mensual_v2`;
+export type FiltroPeriodo = string | RangoPeriodo | null;
+
+export function normalizarFiltroPeriodo(filtro: FiltroPeriodo): RangoPeriodo | null {
+  if (filtro === null) return null;
+  if (typeof filtro === 'string') return { desde: filtro, hasta: filtro };
+  return filtro;
+}
 
 export class RepositorioMgdAnalytics {
   constructor(private readonly pool: Pool) {}
 
   /**
-   * Contadores crudos por (período, área), o consolidados si `periodo` es `null`.
+   * Contadores consolidados del filtro temporal (un mes, un año, un rango de
+   * meses o todo el histórico si es `null`).
    *
-   * Devuelve las filas SIN agregar cuando hay filtro de período, y una sola fila
-   * consolidada cuando no lo hay. El servicio decide cuándo sumar varias filas, de
-   * modo que la agregación vive en un único lugar y es testeable sin base de datos.
+   * La suma se resuelve en SQL en UNA consulta: el consumo de conexiones de la
+   * carga del tablero deja de crecer con el número de meses consultados. El
+   * servicio vuelve a aplicar las fórmulas sobre los contadores crudos, así que
+   * consolidar varias áreas o meses aquí no altera ningún KPI.
    */
   async obtenerContadores(
-    periodo: string | null,
+    filtro: FiltroPeriodo,
     unidadOrganicaId: string | null = null,
   ): Promise<ContadoresPeriodo[]> {
-    const sql = periodo === null
-      ? `SELECT to_char(MIN(periodo), 'YYYY-MM')     AS periodo,
-                MAX(actualizado_en)                 AS actualizado_en,
-                SUM(n_radicados)                    AS n_radicados,
-                SUM(n_atendidos)                    AS n_atendidos,
-                SUM(n_archivados)                   AS n_archivados,
-                SUM(n_resueltos)                    AS n_resueltos,
-                SUM(n_en_tramite)                   AS n_en_tramite,
-                SUM(n_observados)                   AS n_observados,
-                SUM(n_resueltos_dentro_plazo)       AS n_resueltos_dentro_plazo,
-                SUM(horas_habiles_suma)             AS horas_habiles_suma
-           FROM sigd_tra.mv_kpis_mgd_mensual_v2
-          WHERE ($1::text IS NULL OR unidad_organica_id = $1)`
-      : `${PROYECCION_CONTADORES}
-          WHERE periodo = $1::date
-            AND ($2::text IS NULL OR unidad_organica_id = $2)`;
-
-    const valores = periodo === null ? [unidadOrganicaId] : [periodo + '-01', unidadOrganicaId];
-    const { rows } = await this.pool.query<FilaContadores>(sql, valores);
+    const rango = normalizarFiltroPeriodo(filtro);
+    const { rows } = await this.pool.query<FilaContadores>(
+      `SELECT to_char(MIN(periodo), 'YYYY-MM')     AS periodo,
+              MAX(actualizado_en)                 AS actualizado_en,
+              SUM(n_radicados)                    AS n_radicados,
+              SUM(n_atendidos)                    AS n_atendidos,
+              SUM(n_archivados)                   AS n_archivados,
+              SUM(n_resueltos)                    AS n_resueltos,
+              SUM(n_en_tramite)                   AS n_en_tramite,
+              SUM(n_observados)                   AS n_observados,
+              SUM(n_resueltos_dentro_plazo)       AS n_resueltos_dentro_plazo,
+              SUM(horas_habiles_suma)             AS horas_habiles_suma
+         FROM sigd_tra.mv_kpis_mgd_mensual_v2
+        WHERE ($1::date IS NULL OR periodo >= $1::date)
+          AND ($2::date IS NULL OR periodo <= $2::date)
+          AND ($3::text IS NULL OR unidad_organica_id = $3)`,
+      [rango ? `${rango.desde}-01` : null, rango ? `${rango.hasta}-01` : null, unidadOrganicaId],
+    );
     if (rows.length === 0) return [];
     return rows.map((fila) => ({
       periodo: aTextoPeriodo(fila.periodo),
@@ -243,11 +242,12 @@ export class RepositorioMgdAnalytics {
     });
   }
 
-  /** Distribución de permanencia por (período, área, tramo). */
+  /** Distribución de permanencia por (período, área, tramo) dentro del filtro temporal. */
   async obtenerRetencion(
-    periodo: string | null,
+    filtro: FiltroPeriodo,
     unidadOrganicaId: string | null = null,
   ): Promise<TramoRetencionFila[]> {
+    const rango = normalizarFiltroPeriodo(filtro);
     const { rows } = await this.pool.query<FilaRetencion>(
       `SELECT unidad_organica_id,
               tramo_permanencia_dias_habiles,
@@ -256,10 +256,11 @@ export class RepositorioMgdAnalytics {
               promedio_horas_habiles,
               porcentaje_del_area
          FROM sigd_tra.mv_tiempos_retencion_area_v2
-        WHERE ($1::date IS NULL OR periodo = $1::date)
-          AND ($2::text IS NULL OR unidad_organica_id = $2)
+        WHERE ($1::date IS NULL OR periodo >= $1::date)
+          AND ($2::date IS NULL OR periodo <= $2::date)
+          AND ($3::text IS NULL OR unidad_organica_id = $3)
         ORDER BY unidad_organica_id, tramo_permanencia_dias_habiles`,
-      [periodo === null ? null : periodo + '-01', unidadOrganicaId],
+      [rango ? `${rango.desde}-01` : null, rango ? `${rango.hasta}-01` : null, unidadOrganicaId],
     );
     return rows.map((fila) => {
       const tramo = fila.tramo_permanencia_dias_habiles;

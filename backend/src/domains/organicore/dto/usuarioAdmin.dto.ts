@@ -62,7 +62,7 @@ export const actualizarUsuarioAdminSchema = actualizarUsuarioAdminBaseSchema.ref
   (datos) => Object.keys(datos).length > 0,
   { message: 'Debe enviar al menos un campo para actualizar' },
 ).superRefine((datos, contexto) => {
-  const agregar = new Set(datos.rolesAgregar ?? []);
+  const agregar = new Set([...(datos.rolesAgregar ?? []), ...(datos.rolId ? [datos.rolId] : [])]);
   for (const rolId of datos.rolesQuitar ?? []) {
     if (agregar.has(rolId)) {
       contexto.addIssue({

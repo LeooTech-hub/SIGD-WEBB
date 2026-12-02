@@ -124,7 +124,7 @@ describe('rutas de seguridad y calendario administrativo', () => {
     const call = query.mock.calls.find(([sql]) => sql.includes('SELECT id_auditoria') && sql.includes('FROM sigd_audit.bitacora_auditoria'));
     expect(call?.[0]).toContain('fecha_hora AS creado_en');
     expect(call?.[0]).toContain('count(*) OVER()');
-    expect(call?.[0]).toContain("datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO')");
+    expect(call?.[0]).toContain("datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO','DENEGADO')");
     expect(call?.[1]).toEqual(expect.arrayContaining([5, 10, 'sigd_auth', '%persona%']));
   });
 

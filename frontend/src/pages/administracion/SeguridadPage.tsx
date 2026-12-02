@@ -14,6 +14,7 @@ export default function SeguridadPage() {
     cuentasBloqueadas,
     desbloquearCuenta,
     sesionesActivas,
+    totalSesiones,
     revocarSesion,
     intentosFallidos,
     intentosIniciales,
@@ -50,7 +51,7 @@ export default function SeguridadPage() {
           </article>
           <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-slate-500">Sesiones activas</p>
-            <p className="mt-2 text-3xl font-bold">{sesionesActivas.length}</p>
+            <p className="mt-2 text-3xl font-bold">{totalSesiones}</p>
           </article>
           <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-slate-500">Intentos fallidos visibles</p>

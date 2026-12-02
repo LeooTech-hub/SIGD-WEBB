@@ -1,6 +1,7 @@
 import { useForm } from "react-hook-form";
 import type { ReactNode } from "react";
 
+import { extraerInvalidParams } from "../../services/adminUsuariosService";
 import type { CrearUsuarioDTO, OpcionCatalogo } from "../../types/usuarioAdmin";
 
 interface Props {
@@ -12,9 +13,20 @@ interface Props {
 }
 
 export default function UserCreateModal({ areas, cargos, roles, onClose, onSave }: Props) {
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<CrearUsuarioDTO>({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<CrearUsuarioDTO>({
     defaultValues: { tipo: "NATURAL" },
   });
+
+  async function enviar(datos: CrearUsuarioDTO) {
+    try {
+      await onSave(datos);
+    } catch (error) {
+      const invalidos = extraerInvalidParams(error);
+      for (const { name, reason } of invalidos) {
+        setError(name as keyof CrearUsuarioDTO, { type: "server", message: reason });
+      }
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label="Registrar usuario">
@@ -23,7 +35,7 @@ export default function UserCreateModal({ areas, cargos, roles, onClose, onSave 
           <div><h2 className="text-xl font-bold">Registrar usuario</h2><p className="text-sm text-slate-500">Alta institucional persistente con credenciales activas</p></div>
           <button type="button" onClick={onClose} className="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100">Cerrar</button>
         </div>
-        <form onSubmit={handleSubmit(onSave)} className="grid gap-4 md:grid-cols-2 [&_.campo]:mt-1.5 [&_.campo]:w-full [&_.campo]:rounded-lg [&_.campo]:border [&_.campo]:border-slate-300 [&_.campo]:px-3 [&_.campo]:py-2.5 [&_.campo]:font-normal">
+        <form onSubmit={handleSubmit(enviar)} className="grid gap-4 md:grid-cols-2 [&_.campo]:mt-1.5 [&_.campo]:w-full [&_.campo]:rounded-lg [&_.campo]:border [&_.campo]:border-slate-300 [&_.campo]:px-3 [&_.campo]:py-2.5 [&_.campo]:font-normal">
           <Campo label="Documento" error={errors.numeroDocumento?.message}><input {...register("numeroDocumento", { required: "El documento es obligatorio.", minLength: { value: 8, message: "Mínimo 8 caracteres." } })} className="campo" /></Campo>
           <Campo label="Nombres" error={errors.nombres?.message}><input {...register("nombres", { required: "Los nombres son obligatorios.", minLength: { value: 2, message: "Mínimo 2 caracteres." } })} className="campo" /></Campo>
           <Campo label="Apellidos" error={errors.apellidos?.message}><input {...register("apellidos", { required: "Los apellidos son obligatorios.", minLength: { value: 2, message: "Mínimo 2 caracteres." } })} className="campo" /></Campo>

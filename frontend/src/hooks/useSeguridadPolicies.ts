@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api/client";
+import { usuariosAdminKeys } from "../services/adminUsuariosService";
 
 export interface CuentaBloqueada {
   id: string;
@@ -101,7 +102,7 @@ export function useSeguridadPolicies() {
   });
   const sessionsQuery = useQuery({
     queryKey: ["admin-active-sessions"],
-    queryFn: async () => (await apiClient.get<{ sesiones?: SesionDto[] }>("/api/v1/admin/seguridad/sesiones", { params: { limite: 50, offset: 0 } })).data?.sesiones ?? [],
+    queryFn: async () => (await apiClient.get<{ total?: number; sesiones?: SesionDto[] }>("/api/v1/admin/seguridad/sesiones", { params: { limite: 50, offset: 0 } })).data,
   });
 
   const maxIntentos = borrador.max_intentos_fallidos ?? politicasQuery.data?.max_intentos_fallidos ?? MAX_INTENTOS_DEFECTO;
@@ -140,7 +141,7 @@ export function useSeguridadPolicies() {
   const intentosFallidos = intentosIniciales.filter(
     (item) => item.resultado === "Fallido",
   ).length;
-  const sesionesActivas: SesionActiva[] = (sessionsQuery.data ?? []).map((row) => ({
+  const sesionesActivas: SesionActiva[] = (sessionsQuery.data?.sesiones ?? []).map((row) => ({
     id: row.id_sesion,
     idUsuario: row.id_usuario,
     usuario: row.nombre_completo ?? row.usuario ?? row.id_usuario,
@@ -149,6 +150,7 @@ export function useSeguridadPolicies() {
     emitidoEn: formatoFecha(row.emitido_en),
     expiraEn: formatoFecha(row.expira_en),
   }));
+  const totalSesiones = sessionsQuery.data?.total ?? sesionesActivas.length;
 
   async function guardarPoliticas(): Promise<boolean> {
     setError(null);
@@ -219,6 +221,7 @@ export function useSeguridadPolicies() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-blocked-accounts"] }),
         queryClient.invalidateQueries({ queryKey: ["admin-access-attempts"] }),
+        queryClient.invalidateQueries({ queryKey: usuariosAdminKeys.todos }),
       ]);
       setMensaje("Cuenta desbloqueada y acción registrada en la bitácora.");
       return true;
@@ -271,6 +274,7 @@ export function useSeguridadPolicies() {
     cuentasBloqueadas,
     desbloquearCuenta,
     sesionesActivas,
+    totalSesiones,
     revocarSesion,
     intentosFallidos,
     intentosIniciales,

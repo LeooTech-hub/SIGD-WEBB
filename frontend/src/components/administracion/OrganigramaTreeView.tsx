@@ -7,22 +7,35 @@ interface NodoArbol extends AreaOrganica {
   children: NodoArbol[];
 }
 
+function obtenerRutaPadre(ruta: string): string {
+  const partes = ruta.split(".");
+  if (partes.length >= 4 && partes[partes.length - 2] === "a") {
+    return partes.slice(0, -2).join(".");
+  }
+  return partes.slice(0, -1).join(".");
+}
+
 function construirArbol(areas: AreaOrganica[]): NodoArbol[] {
   const ordenado = [...areas].sort((a, b) =>
     a.ruta.localeCompare(b.ruta, undefined, { numeric: true }),
   );
 
-  const mapa = new Map<string, NodoArbol>();
-  ordenado.forEach((area) => mapa.set(area.ruta, { ...area, children: [] }));
+  const mapaRuta = new Map<string, NodoArbol>();
+  const mapaId = new Map<string, NodoArbol>();
+  ordenado.forEach((area) => {
+    const nodo: NodoArbol = { ...area, children: [] };
+    mapaRuta.set(area.ruta, nodo);
+    if (area.id) mapaId.set(area.id, nodo);
+  });
 
   const raices: NodoArbol[] = [];
   ordenado.forEach((area) => {
-    const partes = area.ruta.split(".");
-    const rutaPadre = partes.slice(0, -1).join(".");
-    const padre = rutaPadre ? mapa.get(rutaPadre) : undefined;
-    const nodo = mapa.get(area.ruta);
+    const nodo = mapaRuta.get(area.ruta);
     if (!nodo) return;
-    if (padre) padre.children.push(nodo);
+    const padrePorId = area.padreId ? mapaId.get(area.padreId) : undefined;
+    const rutaPadre = obtenerRutaPadre(area.ruta);
+    const padre = padrePorId ?? (rutaPadre ? mapaRuta.get(rutaPadre) : undefined);
+    if (padre && padre !== nodo) padre.children.push(nodo);
     else raices.push(nodo);
   });
 
@@ -35,16 +48,16 @@ interface OrganigramaTreeViewProps {
 
 interface RamasProps {
   nodos: NodoArbol[];
-  expandidos: Set<string>;
+  contraidos: Set<string>;
   onAlternar: (ruta: string) => void;
 }
 
-function Ramas({ nodos, expandidos, onAlternar }: RamasProps) {
+function Ramas({ nodos, contraidos, onAlternar }: RamasProps) {
   return (
     <ul className="space-y-2">
       {nodos.map((nodo) => {
         const tieneHijos = nodo.children.length > 0;
-        const expandido = expandidos.has(nodo.ruta);
+        const expandido = !contraidos.has(nodo.ruta);
 
         return (
           <li key={nodo.ruta}>
@@ -94,7 +107,7 @@ function Ramas({ nodos, expandidos, onAlternar }: RamasProps) {
               <div className="ml-6 mt-2 border-l-2 border-slate-200 pl-4">
                 <Ramas
                   nodos={nodo.children}
-                  expandidos={expandidos}
+                  contraidos={contraidos}
                   onAlternar={onAlternar}
                 />
               </div>
@@ -109,12 +122,10 @@ function Ramas({ nodos, expandidos, onAlternar }: RamasProps) {
 export default function OrganigramaTreeView({ areas }: OrganigramaTreeViewProps) {
   const arbol = useMemo(() => construirArbol(areas), [areas]);
 
-  const [expandidos, setExpandidos] = useState<Set<string>>(
-    () => new Set(areas.map((area) => area.ruta)),
-  );
+  const [contraidos, setContraidos] = useState<Set<string>>(() => new Set());
 
   function alternarRuta(ruta: string) {
-    setExpandidos((actuales) => {
+    setContraidos((actuales) => {
       const nuevo = new Set(actuales);
       if (nuevo.has(ruta)) nuevo.delete(ruta);
       else nuevo.add(ruta);
@@ -122,5 +133,5 @@ export default function OrganigramaTreeView({ areas }: OrganigramaTreeViewProps)
     });
   }
 
-  return <Ramas nodos={arbol} expandidos={expandidos} onAlternar={alternarRuta} />;
+  return <Ramas nodos={arbol} contraidos={contraidos} onAlternar={alternarRuta} />;
 }

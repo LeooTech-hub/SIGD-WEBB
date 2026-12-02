@@ -44,7 +44,12 @@ import {
   type TramoRetencion,
 } from './mgdAnalytics.types.js';
 import type { CacheDistribuida } from '../identicore/ubigeo.service.js';
-import type { RepositorioMgdAnalytics } from './mgdAnalytics.repository.js';
+import {
+  normalizarFiltroPeriodo,
+  type FiltroPeriodo,
+  type RepositorioMgdAnalytics,
+} from './mgdAnalytics.repository.js';
+import { etiquetaRango } from './reportes.schemas.js';
 import {
   MINUTOS_APERTURA,
   MINUTOS_CORTE,
@@ -395,10 +400,10 @@ export function riesgoPorPermanencia(diasHabilesPromedio: number): RiesgoCuelloB
  * y por el cambio de clave. Un refresco de la vista materializada queda visible a
  * lo sumo en un TTL, que es la ventana aceptable para un tablero ejecutivo.
  */
-const CACHE_RESUMEN = (periodo: string | null, unidadOrganicaId: string | null) =>
-  `cache:mgd:resumen:${periodo ?? 'todo'}:${unidadOrganicaId ?? 'todas'}`;
-const CACHE_CUELLOS = (periodo: string | null, diasLimite: number, unidadOrganicaId: string | null) =>
-  `cache:mgd:cuellos:${periodo ?? 'todo'}:${diasLimite}:${unidadOrganicaId ?? 'todas'}`;
+const CACHE_RESUMEN = (filtro: FiltroPeriodo, unidadOrganicaId: string | null) =>
+  `cache:mgd:resumen:${etiquetaRango(normalizarFiltroPeriodo(filtro))}:${unidadOrganicaId ?? 'todas'}`;
+const CACHE_CUELLOS = (filtro: FiltroPeriodo, diasLimite: number, unidadOrganicaId: string | null) =>
+  `cache:mgd:cuellos:${etiquetaRango(normalizarFiltroPeriodo(filtro))}:${diasLimite}:${unidadOrganicaId ?? 'todas'}`;
 const CACHE_TENDENCIAS = (anio: number, unidadOrganicaId: string | null) =>
   `cache:mgd:tendencias:${anio}:${unidadOrganicaId ?? 'todas'}`;
 
@@ -454,11 +459,17 @@ export class ServicioMgdAnalytics {
    * los porcentajes por área.
    */
   async resumen(
-    periodo: string | null,
+    filtro: FiltroPeriodo,
     unidadOrganicaId: string | null = null,
   ): Promise<ResumenKpisMgd> {
-    return this.deCache(CACHE_RESUMEN(periodo, unidadOrganicaId), async () => {
-      const filas = await this.repositorio.obtenerContadores(periodo, unidadOrganicaId);
+    const rango = normalizarFiltroPeriodo(filtro);
+    const periodoEtiqueta = rango === null
+      ? null
+      : rango.desde === rango.hasta
+        ? rango.desde
+        : etiquetaRango(rango);
+    return this.deCache(CACHE_RESUMEN(filtro, unidadOrganicaId), async () => {
+      const filas = await this.repositorio.obtenerContadores(filtro, unidadOrganicaId);
       const contadores = sumarContadores(...filas.map((fila) => fila.contadores));
       const base = calcularIndicadoresMgd(contadores);
       const actualizaciones = filas
@@ -466,7 +477,7 @@ export class ServicioMgdAnalytics {
         .filter((valor): valor is string => typeof valor === 'string');
       return {
         ...base,
-        periodo,
+        periodo: periodoEtiqueta,
         // La marca de refresco más reciente es la que gobierna la vista.
         actualizadoEn: actualizaciones.length > 0
           ? actualizaciones.reduce((max, valor) => (valor > max ? valor : max))
@@ -505,15 +516,15 @@ export class ServicioMgdAnalytics {
   }
 
   async cuellosBotella(
-    periodo: string | null,
+    filtro: FiltroPeriodo,
     diasLimite: number,
     nombres: ReadonlyMap<string, { nombre: string; sigla: string | null }>,
     unidadOrganicaId: string | null = null,
   ): Promise<CuelloBotellaArea[]> {
     const limiteAplicado = alinearUmboloATramo(diasLimite);
-    return this.deCache(CACHE_CUELLOS(periodo, diasLimite, unidadOrganicaId), async () => {
+    return this.deCache(CACHE_CUELLOS(filtro, diasLimite, unidadOrganicaId), async () => {
       const porArea = new Map<string, TramoAcumulado>();
-      for (const tramo of await this.repositorio.obtenerRetencion(periodo, unidadOrganicaId)) {
+      for (const tramo of await this.repositorio.obtenerRetencion(filtro, unidadOrganicaId)) {
         const id = tramo.unidadOrganicaId;
         const acumulado = porArea.get(id) ?? {
           nExpedientes: 0,
@@ -528,9 +539,10 @@ export class ServicioMgdAnalytics {
         if (tramo.limiteInferiorDias >= limiteAplicado) {
           acumulado.nEstancados += tramo.nExpedientes;
         }
+        const tramoPrevio = acumulado.tramos.get(tramo.tramo);
         acumulado.tramos.set(tramo.tramo, {
           tramo: tramo.tramo,
-          nExpedientes: tramo.nExpedientes,
+          nExpedientes: (tramoPrevio?.nExpedientes ?? 0) + tramo.nExpedientes,
           porcentajeDelArea: tramo.porcentajeDelArea,
         });
         porArea.set(id, acumulado);
@@ -566,25 +578,33 @@ export class ServicioMgdAnalytics {
     });
   }
 
-  /** Distribución por tramo de una unidad, para el mapa de calor del frontend. */
+  /** Distribución por tramo de una unidad, consolidando varios meses sin duplicar tramos. */
   async distribucionRetencion(
-    periodo: string | null,
+    filtro: FiltroPeriodo,
     unidadOrganicaId: string | null = null,
   ): Promise<Map<string, TramoRetencion[]>> {
-    const porArea = new Map<string, TramoRetencion[]>();
-    for (const tramo of await this.repositorio.obtenerRetencion(periodo, unidadOrganicaId)) {
-      const lista = porArea.get(tramo.unidadOrganicaId) ?? [];
-      lista.push({
-        tramo: tramo.tramo,
-        nExpedientes: tramo.nExpedientes,
-        porcentajeDelArea: tramo.porcentajeDelArea,
-      });
-      porArea.set(tramo.unidadOrganicaId, lista);
+    const porArea = new Map<string, Map<string, number>>();
+    for (const tramo of await this.repositorio.obtenerRetencion(filtro, unidadOrganicaId)) {
+      const mapaTramos = porArea.get(tramo.unidadOrganicaId) ?? new Map<string, number>();
+      mapaTramos.set(tramo.tramo, (mapaTramos.get(tramo.tramo) ?? 0) + tramo.nExpedientes);
+      porArea.set(tramo.unidadOrganicaId, mapaTramos);
     }
-    for (const lista of porArea.values()) {
-      lista.sort((a, b) => a.tramo.localeCompare(b.tramo));
+    const resultado = new Map<string, TramoRetencion[]>();
+    for (const [areaId, mapaTramos] of porArea.entries()) {
+      let totalArea = 0;
+      for (const cantidad of mapaTramos.values()) totalArea += cantidad;
+      const lista: TramoRetencion[] = Array.from(mapaTramos.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([tramo, nExpedientes]) => ({
+          tramo,
+          nExpedientes,
+          porcentajeDelArea: totalArea > 0
+            ? redondear((nExpedientes / totalArea) * 100, DECIMALES_PORCENTAJE)
+            : 0,
+        }));
+      resultado.set(areaId, lista);
     }
-    return porArea;
+    return resultado;
   }
 
   /**

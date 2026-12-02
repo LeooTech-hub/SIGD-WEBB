@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PoolConfig } from 'pg';
-import { crearPool } from '../../../src/database.js';
+import {
+  crearPool,
+  POOL_MAX_SERVERLESS,
+  POOL_MAX_SERVIDOR,
+  resolverMaxPool,
+} from '../../../src/database.js';
 
 describe('configuración TLS del pool de PostgreSQL', () => {
   let pool: ReturnType<typeof crearPool> | undefined;
@@ -25,5 +30,14 @@ describe('configuración TLS del pool de PostgreSQL', () => {
         rejectUnauthorized: true,
       }),
     );
+  });
+
+  it('limita el pool serverless y respeta DATABASE_POOL_MAX válido', () => {
+    expect(POOL_MAX_SERVERLESS).toBe(3);
+    expect(POOL_MAX_SERVIDOR).toBe(10);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, {})).toBe(3);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: '5' })).toBe(5);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: 'abc' })).toBe(3);
+    expect(resolverMaxPool(POOL_MAX_SERVERLESS, { DATABASE_POOL_MAX: '0' })).toBe(3);
   });
 });
