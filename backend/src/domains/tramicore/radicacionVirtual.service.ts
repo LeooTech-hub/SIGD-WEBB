@@ -50,6 +50,7 @@ interface FilaExpediente {
 interface FilaTramiteTupa {
   id_tipo_tramite_tupa: string;
   activo: boolean;
+  unidad_organica?: string | null;
 }
 
 interface FilaPersona {
@@ -77,7 +78,7 @@ export class RadicacionVirtualService {
       await cliente.query('BEGIN');
       transaccionAbierta = true;
 
-      await this.verificarTipoTramite(cliente, datos.idTipoTramiteTupa);
+      const tupa = await this.verificarTipoTramite(cliente, datos.idTipoTramiteTupa);
       await this.verificarAdministrado(cliente, datos.idPersona);
 
       const [{ cut, anio }, horario] = await Promise.all([
@@ -85,7 +86,7 @@ export class RadicacionVirtualService {
         this.evaluarHorario(now),
       ]);
 
-      const expediente = await this.insertarExpediente(cliente, datos, cut, horario);
+      const expediente = await this.insertarExpediente(cliente, datos, cut, horario, tupa.unidad_organica ?? null);
       await this.insertarAdjuntos(cliente, expediente.expediente_id, datos);
       const cargo = await this.emitirCargoDigital(cliente, expediente.expediente_id, datos, now);
 
@@ -119,9 +120,9 @@ export class RadicacionVirtualService {
     return calcularHorarioCorte(now, feriados);
   }
 
-  private async verificarTipoTramite(cliente: PoolClient, idTipoTramiteTupa: string): Promise<void> {
+  private async verificarTipoTramite(cliente: PoolClient, idTipoTramiteTupa: string): Promise<FilaTramiteTupa> {
     const resultado = await cliente.query<FilaTramiteTupa>(
-      `SELECT tipo_tramite_id AS id_tipo_tramite_tupa, vigente AS activo
+      `SELECT tipo_tramite_id AS id_tipo_tramite_tupa, vigente AS activo, unidad_organica
          FROM sigd_doc.tipo_tramite_tupa
         WHERE tipo_tramite_id = $1`,
       [idTipoTramiteTupa],
@@ -141,6 +142,7 @@ export class RadicacionVirtualService {
         ],
       });
     }
+    return tipo;
   }
 
   private async verificarAdministrado(cliente: PoolClient, idPersona: string): Promise<void> {
@@ -170,10 +172,27 @@ export class RadicacionVirtualService {
     datos: RadicacionVirtualInput,
     cut: string,
     horario: ResultadoHorarioCorte,
+    unidadOrganicaTupa: string | null = null,
   ): Promise<FilaExpediente> {
     const id = randomUUID();
     const tipo = (await cliente.query("SELECT tipo_documental_id FROM sigd_doc.tipo_documento WHERE codigo='SOLICITUD'")).rows[0].tipo_documental_id;
-    const area = getRequestContext()?.unidad_organica_id ?? null;
+    let area = getRequestContext()?.unidad_organica_id ?? null;
+    if (!area) {
+      try {
+        const areaRes = await cliente.query<{ area_id: string }>(
+          `SELECT area_id
+             FROM sigd_org.area
+            WHERE vigente = TRUE
+              AND (($1::text IS NOT NULL AND lower(nombre) = lower($1::text)) OR codigo = 'MESA_PARTES')
+            ORDER BY (codigo = 'MESA_PARTES') ASC
+            LIMIT 1`,
+          [unidadOrganicaTupa],
+        );
+        area = areaRes.rows[0]?.area_id ?? null;
+      } catch {
+        area = null;
+      }
+    }
     const resultado = await cliente.query<FilaExpediente>(
       `INSERT INTO sigd_tra.expediente
          (codigo_expediente, solicitante_id, tipo_tramite_id, nombre_solicitante,
@@ -212,7 +231,13 @@ export class RadicacionVirtualService {
     datos: RadicacionVirtualInput,
   ): Promise<void> {
     const usuario = getRequestContext()?.usuario_id;
-    if (!usuario || datos.totalFolios < datos.documentos.length) throw new ValidationError({invalidParams:[]});
+    if (!usuario) throw new ValidationError({ invalidParams: [{ name: 'usuario', reason: 'Sesión de usuario requerida.' }] });
+    if (datos.totalFolios < datos.documentos.length) {
+      throw new ValidationError({
+        message: 'La cantidad total de folios no puede ser menor al número de documentos adjuntos.',
+        invalidParams: [{ name: 'totalFolios', reason: 'Debe ser al menos igual a la cantidad de documentos adjuntos.' }],
+      });
+    }
     for (const [index, documento] of datos.documentos.entries()) {
       const {rows} = await cliente.query(`SELECT * FROM sigd_doc.carga_documento WHERE s3_key=$1
         AND usuario_id=$2 AND estado='CONFIRMADO' FOR UPDATE`,[documento.storagePath,usuario]);

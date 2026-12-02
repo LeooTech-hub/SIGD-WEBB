@@ -143,8 +143,8 @@ export class ConsultaPublicaService {
         documentos,
         proveidos,
         mensajeLegal:
-          'Informacion publica pursuant a la Ley N° 29733. Los datos personales han sido ' +
-          'enmascarados conforme al principio de minimizacion.',
+          'Información pública conforme a la Ley N° 29733. Los datos personales han sido ' +
+          'enmascarados conforme al principio de minimización.',
       };
     } finally {
       cliente.release();
