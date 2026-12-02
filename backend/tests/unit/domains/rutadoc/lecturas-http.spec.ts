@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import type { ActorRutaDoc } from '../../../../src/domains/rutadoc/rutadoc.types.js';
 
 function app(actor: ActorRutaDoc | null) {

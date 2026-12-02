@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 
 function crearAppPrueba() {
   const pool = { connect: vi.fn() } as unknown as Pool;

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { firmarTokenAcceso } from '../../../../src/core/auth/jwt.service.js';
 
 const ADMIN = firmarTokenAcceso({ sub: '11111111-1111-1111-1111-111111111111', roles: ['SUPER_ADMIN'], rolesAutorizados: ['SUPER_ADMIN'] });

@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { Express } from 'express';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { crearPersonaPrueba, crearTipoTramitePrueba, crearCuentaPrueba, crearSesionPrueba } from '../../../helpers/fixtures.helper.js';
 import { TicketTermicoUtil } from '../../../../src/domains/tramicore/ticketTermico.util.js';
 import { cerrarPool, obtenerPool, prepararBaseE2e } from '../../../helpers/database.helper.js';

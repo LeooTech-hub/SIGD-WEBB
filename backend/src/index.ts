@@ -1,6 +1,6 @@
 import type { Express } from 'express';
 import { Pool } from 'pg';
-import { construirApp } from './app.js';
+import { construirApp } from './create-app.js';
 import { requireDatabaseUrl } from './config/runtime-safety.js';
 
 type VercelRuntime = {

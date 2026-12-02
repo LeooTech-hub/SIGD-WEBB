@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { construirApp } from '../../src/app.js';
+import { construirApp } from '../../src/create-app.js';
 import { firmarTokenAcceso } from '../../src/core/auth/jwt.service.js';
 
 describe('App Routing & Health Verification', () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { RepositorioReversionRutaDoc } from '../../../../src/domains/rutadoc/rutadoc.reversion.repository.js';
 import { FolioCompensationPostgres } from '../../../../src/domains/rutadoc/rutadoc.folio-compensation.js';
 import type { ActorRutaDoc } from '../../../../src/domains/rutadoc/rutadoc.types.js';

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { verificarTokenAcceso } from '../../../../src/core/auth/jwt.service.js';
 import { Argon2Service } from '../../../../src/domains/identicore/argon2.service.js';
 

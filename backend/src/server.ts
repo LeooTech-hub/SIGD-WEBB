@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crearPool } from './database.js';
-import { construirApp } from './app.js';
+import { construirApp } from './create-app.js';
 import { API_PREFIX } from './config/rutas.js';
 import { BusSse, HEARTBEAT_SEGUNDOS } from './modules/corelink/sseStream.service.js';
 import { assertMigrationsDisabledOnBoot, requireDatabaseUrl } from './config/runtime-safety.js';

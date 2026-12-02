@@ -1,6 +1,6 @@
 import { cuentaActual } from './core/auth/cuenta-actual.js';
 import express, { Express, type Request } from 'express';
-import helmet from 'helmet';
+import { default as helmet } from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import type { Pool } from 'pg';
 import { z } from 'zod';

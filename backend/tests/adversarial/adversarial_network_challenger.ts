@@ -7,7 +7,7 @@
 
 import http from 'node:http';
 import type { Pool } from 'pg';
-import { construirApp } from '../../src/app.js';
+import { construirApp } from '../../src/create-app.js';
 import { BusSse } from '../../src/modules/corelink/sseStream.service.js';
 import { firmarTokenAcceso } from '../../src/core/auth/jwt.service.js';
 

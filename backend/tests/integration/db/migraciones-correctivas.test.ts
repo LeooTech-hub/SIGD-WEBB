@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { construirApp } from '../../../src/app.js';
+import { construirApp } from '../../../src/create-app.js';
 import { verificarTokenAcceso } from '../../../src/core/auth/jwt.service.js';
 import { ejecutarMigraciones, listarMigracionesAplicadas } from '../../../src/db/migrate.js';
 import { OrganigramaService } from '../../../src/domains/organicore/organigrama.service.js';

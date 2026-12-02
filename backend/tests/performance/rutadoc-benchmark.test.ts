@@ -6,7 +6,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { construirApp } from '../../src/app.js';
+import { construirApp } from '../../src/create-app.js';
 import { codificarCursor } from '../../src/domains/rutadoc/rutadoc.cursor.js';
 import { SQL_BANDEJA_LOCAL_RUTADOC, SQL_CONTADORES_LOCALES_RUTADOC, SQL_CONTADORES_RUTADOC, SQL_CONTADORES_SIN_TERMINO_RUTADOC,
   SQL_LISTAR_RUTADOC } from '../../src/domains/rutadoc/rutadoc.repository.js';

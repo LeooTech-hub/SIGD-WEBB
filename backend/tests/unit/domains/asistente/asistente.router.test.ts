@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { hashSha256 } from '../../../../src/domains/asistente/asistente.audit.js';
 
 describe('AsistenteCore - Router', () => {

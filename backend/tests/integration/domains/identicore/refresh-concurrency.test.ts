@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { firmarTokenRefresco } from '../../../../src/core/auth/jwt.service.js';
 
 process.env.AUTH_JWT_SECRET ??= 'test-only-jwt-secret-for-postgres-integration';
