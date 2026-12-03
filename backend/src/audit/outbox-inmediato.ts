@@ -10,7 +10,8 @@ import { OutboxWorker } from './outbox-worker.js';
 export async function despacharOutboxInmediato(pool: Pool): Promise<void> {
   try {
     const worker = new OutboxWorker(pool, crearDespachadorPorDefecto(new BusSse()), {
-      lote: 10,
+      lote: 50,
+      canal: 'todos',
       maxIntentos: 3,
       intervaloPollMs: 0,
     });
