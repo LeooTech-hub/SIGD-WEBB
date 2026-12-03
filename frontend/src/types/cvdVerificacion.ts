@@ -4,13 +4,13 @@
  */
 
 export interface EstampaCvdData {
-  codigoCvd: string; // Ej: "CVD-2026-RD-000412-892F"
-  urlValidacion: string; // Ej: "https://sigd.iestpsuiza.edu.pe/validador-cvd"
-  numeroDocumento: string; // Ej: "RD N.° 0412-2026-DG-IESTP-SUIZA"
+  codigoCvd: string; // Ej: "CVD-2026-TIT-000412-A1B2C3D4E5F60718"
+  urlValidacion: string; // URL pública del SIGD
+  numeroDocumento: string; // Ej: "RD-2026-000412"
   fechaFirmaIso: string;
   firmanteNombre: string;
   firmanteCargo: string;
-  entidadCertificadora: string; // Ej: "RENIEC / Registro Nacional de Identificación y Estado Civil"
+  entidadCertificadora: string; // Autoridad certificadora reportada por Firma Perú
   hashSha256: string;
   posicionEstampa?: "LATERAL_DERECHA" | "LATERAL_IZQUIERDA" | "PIE_DE_PAGINA";
 }

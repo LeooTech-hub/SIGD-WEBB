@@ -8,9 +8,9 @@ import CvdStampBadge from "../../../src/components/firma/CvdStampBadge";
 import type { EstampaCvdData } from "../../../src/types/cvdVerificacion";
 
 const estampaPrueba: EstampaCvdData = {
-  codigoCvd: "CVD-2026-RD-000412-892F",
-  urlValidacion: "https://sigd.iestpsuiza.edu.pe/validador-cvd",
-  numeroDocumento: "RD N.° 0412-2026-DG-IESTP-SUIZA",
+  codigoCvd: "CVD-2026-TIT-000412-89ABCDEF01234567",
+  urlValidacion: "https://sigd-web-fronted.vercel.app/validador-cvd",
+  numeroDocumento: "RD-2026-000412",
   fechaFirmaIso: "2026-09-05T11:42:15-05:00",
   firmanteNombre: "Lic. Julio César Mori Paredes",
   firmanteCargo: "Director General",
@@ -26,7 +26,7 @@ describe("Suite de Pruebas de Visor de Representación Impresa con Estampa Later
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("CVD-2026-RD-000412-892F")).toBeInTheDocument();
+    expect(screen.getByText("CVD-2026-TIT-000412-89ABCDEF01234567")).toBeInTheDocument();
     expect(screen.getByText(/Lic. Julio César Mori Paredes/i)).toBeInTheDocument();
     expect(screen.getByText(/RENIEC \/ IOFE INDECOPI/i)).toBeInTheDocument();
     expect(screen.getByText(/representación impresa cuya autenticidad e integridad/i)).toBeInTheDocument();
@@ -36,15 +36,21 @@ describe("Suite de Pruebas de Visor de Representación Impresa con Estampa Later
   it("DocumentoCvdViewer: renderiza la hoja de documento con la estampa marginal integrada y enlace al validador", () => {
     render(
       <MemoryRouter>
-        <DocumentoCvdViewer estampa={estampaPrueba} />
+        <DocumentoCvdViewer
+          tituloDocumento="Resolución de titulación"
+          numeroDocumento="RD-2026-000412"
+          estampa={estampaPrueba}
+          contenido={["Visto el expediente académico del solicitante.", "Se resuelve emitir el título correspondiente."]}
+        />
       </MemoryRouter>,
     );
 
     expect(
-      screen.getByRole("heading", { name: /Resolución Directoral N.° 0412-2026-DG-IESTP-SUIZA/i }),
+      screen.getByRole("heading", { name: "Resolución de titulación" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Verificar en Portal Público CVD →/i)).toBeInTheDocument();
-    expect(screen.getByText(/🖨️ Imprimir Representación/i)).toBeInTheDocument();
-    expect(screen.getByText(/Instituto de Educación Superior Tecnológico Público "Suiza"/i)).toBeInTheDocument();
+    expect(screen.getByText(/Verificar en Validador CVD/i)).toBeInTheDocument();
+    expect(screen.getByText(/Imprimir representación/i)).toBeInTheDocument();
+    expect(screen.getByText(/Instituto de Educación Superior Tecnológico Público “Suiza”/i)).toBeInTheDocument();
+    expect(screen.getByText("Se resuelve emitir el título correspondiente.")).toBeInTheDocument();
   });
 });

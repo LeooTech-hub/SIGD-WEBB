@@ -10,16 +10,13 @@ import { crearRouterReferencia } from './referencia/expediente.router.js';
 import { crearRouterResoluciones } from './domains/docucore/resoluciones.controller.js';
 import { crearUsuariosAdminRouter } from './domains/organicore/usuariosAdmin.routes.js';
 
-// Módulos de DocuCore / Firma Digital (B_VALENTIN)
-import { crearFirmaRouter } from './domains/docucore/firma.controller.js';
+// Firma Perú Web es el único flujo de firma habilitado en la aplicación.
 import {
-  InMemoryFirmaSessionStore,
-  RedisFirmaSessionStore,
-  type FirmaSessionStore,
-} from './domains/docucore/firmaSession.store.js';
-import { InMemoryAlmacenDocumentosFirmables } from './domains/docucore/documentoFirmable.store.js';
-import { RefirmaGatewayService } from './domains/docucore/refirmaGateway.service.js';
-import { ServicioFirmaService } from './domains/docucore/firma.service.js';
+  InMemoryFirmaPeruSessionStore,
+  RedisFirmaPeruSessionStore,
+  type FirmaPeruSessionStore,
+} from './domains/docucore/firmaPeruSession.store.js';
+import { crearRouterFirmaPeru } from './domains/docucore/firmaPeruWeb.router.js';
 
 // Módulos CoreLink, IdentiCore, TramiCore, RutaDoc (B_REATEGUI)
 import { crearRouterIdenticore } from './domains/identicore/identicore.router.js';
@@ -133,14 +130,8 @@ export function construirApp(
     }
     next();
   });
-  app.use(express.json({
-    verify: (req, _res, rawBody) => {
-      if (req.url?.split('?')[0] === '/api/v1/firma/callback-refirma') {
-        // SEC-02: conserva los bytes exactos para validar la firma HMAC del webhook.
-        (req as Request & { rawBody: Buffer }).rawBody = Buffer.from(rawBody);
-      }
-    },
-  }));
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(contextMiddleware);
 
   const loginRateLimit = rateLimit({
@@ -217,30 +208,17 @@ export function construirApp(
     autorizarPermisos(pool, PERMISOS_RBAC.ADMIN_ACCESO),
   );
 
-  // Configuración de Pasarela y Sesiones de Firma (DocuCore - B_VALENTIN)
-  const hostsPermitidos = (process.env.REFIRMA_HOSTS_PERMITIDOS ?? 'sigd.iestp-suiza.edu.pe')
-    .split(',')
-    .map((h) => h.trim())
-    .filter((h) => h.length > 0);
-
-  const pasarela = new RefirmaGatewayService({
-    hostsPermitidos,
-    exigirHttps: process.env.REFIRMA_EXIGIR_HTTPS !== 'false',
-  });
-
-  let sesiones: FirmaSessionStore;
+  // Sesiones temporales de firma Firma Perú (DocuCore).
+  let sesionesFirmaPeru: FirmaPeruSessionStore;
   if (process.env.REDIS_URL) {
     try {
-      sesiones = RedisFirmaSessionStore.desdeEntorno();
+      sesionesFirmaPeru = new RedisFirmaPeruSessionStore();
     } catch {
-      sesiones = new InMemoryFirmaSessionStore();
+      sesionesFirmaPeru = new InMemoryFirmaPeruSessionStore();
     }
   } else {
-    sesiones = new InMemoryFirmaSessionStore();
+    sesionesFirmaPeru = new InMemoryFirmaPeruSessionStore();
   }
-
-  const almacen = new InMemoryAlmacenDocumentosFirmables(sesiones);
-  const servicio = new ServicioFirmaService({ sesiones, almacen, pasarela });
 
   // Rutas
   const jwtActorProvider: ActorProviderRutaDoc = {
@@ -298,7 +276,7 @@ export function construirApp(
   );
   app.use('/api/v1', crearRouterReportes(pool, actorProviderReportesEfectivo, opts.mgdCache));
   app.use('/api/v1/resoluciones', crearRouterResoluciones(pool));
-  app.use('/api/v1/firma', crearFirmaRouter(servicio, pool));
+  app.use('/api/v1/firma/peru', crearRouterFirmaPeru(pool, sesionesFirmaPeru));
 
   /*
    * OrganiCore - Administración de usuarios

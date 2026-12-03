@@ -117,7 +117,7 @@ export default function AppRouter() {
       />
       <Route
         path="/flujo-validez-legal/firma"
-        element={<ProtectedRoute requiredModule="Documentos" requiredAction="editar"><PasarelaFirmaPage /></ProtectedRoute>}
+        element={<ProtectedRoute requiredPermission="FIRMA_FIRMAR"><PasarelaFirmaPage /></ProtectedRoute>}
       />
       <Route
         path="/flujo-validez-legal/visor-cvd"

@@ -12,8 +12,8 @@ import CvdStampBadge from "../../../src/components/firma/CvdStampBadge";
 import type { EstampaCvdData } from "../../../src/types/cvdVerificacion";
 
 const ESTAMPA: EstampaCvdData = {
-  codigoCvd: "CVD-2026-RD-000412-892F",
-  urlValidacion: "https://sigd.iestpsuiza.edu.pe/validador-cvd",
+  codigoCvd: "CVD-2026-TIT-000412-89ABCDEF01234567",
+  urlValidacion: "https://sigd-web-fronted.vercel.app/validador-cvd",
   numeroDocumento: "RD N.° 0412-2026-DG-IESTP-SUIZA",
   fechaFirmaIso: "2026-09-05T11:42:15-05:00",
   firmanteNombre: "Lic. Julio César Mori Paredes",
@@ -25,7 +25,7 @@ const ESTAMPA: EstampaCvdData = {
 describe("Estampa CVD y QR — ENT-M04-04 (F_MAYRA)", () => {
   it("QrCodeGenerator: renderiza SVG vectorial 200px con nivel M", () => {
     render(
-      <QrCodeGenerator value="https://sigd.iestpsuiza.edu.pe/validador-cvd?cvd=CVD-2026-RD-000412-892F" />,
+      <QrCodeGenerator value="https://sigd-web-fronted.vercel.app/validador-cvd?cvd=CVD-2026-TIT-000412-89ABCDEF01234567" />,
     );
     const wrapper = screen.getByTestId("qr-code-generator");
     expect(wrapper).toHaveAttribute("data-error-correction", "M");
@@ -46,7 +46,7 @@ describe("Estampa CVD y QR — ENT-M04-04 (F_MAYRA)", () => {
       "aria-label",
       expect.stringContaining("CVD"),
     );
-    expect(screen.getByText("CVD-2026-RD-000412-892F")).toBeInTheDocument();
+    expect(screen.getByText("CVD-2026-TIT-000412-89ABCDEF01234567")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /QR de validación digital/i })).toBeInTheDocument();
     expect(screen.getByText(/D\.S\. N\.° 070-2013-PCM/)).toBeInTheDocument();
   });

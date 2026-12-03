@@ -91,13 +91,45 @@ async function prepararRutaDoc(
   }
 
   if (evento.tipo_evento === 'ExpedienteAtendido') {
+    const resolucionFirmada = await cliente.query<{
+      numero_borrador: string;
+      s3_bucket: string;
+      s3_key: string;
+    }>(
+      `SELECT r.numero_borrador, f.s3_bucket, f.s3_key
+         FROM sigd_doc.resolucion r
+         JOIN sigd_doc.firma_digital_documento f
+           ON f.documento_id = r.documento_adjunto_id
+          AND f.estado = 'FIRMADO_DIGITALMENTE'
+        WHERE r.expediente_id = $1::uuid
+          AND r.estado IN ('FIRMADA', 'NOTIFICADA')
+        ORDER BY r.firmado_en DESC NULLS LAST, r.creado_en DESC
+        LIMIT 1`,
+      [identidad.expediente_id],
+    );
+    const actoFirmado = resolucionFirmada.rows[0];
+    if (!actoFirmado) {
+      throw new Error('El expediente atendido no tiene una resolución firmada digitalmente para entregar al solicitante.');
+    }
+    const documentoUrl = `s3://${actoFirmado.s3_bucket}/${actoFirmado.s3_key}`;
+    const evidenciaDocumento = await verificarDocumento(
+      cliente,
+      documentoUrl,
+      destinatario.id_usuario,
+      destinatario.codigo_expediente,
+    );
+
     return {
       destinatario,
-      asunto: 'Documentación realizada al 100% — Expediente atendido',
+      asunto: 'Resolución directoral emitida — Expediente atendido',
       cut: destinatario.codigo_expediente,
-      tipoActo: null,
-      cuerpo: datos_especificos.resultado_resumen,
+      tipoActo: 'RESOLUCION',
+      numeroDocumento: actoFirmado.numero_borrador,
+      cuerpo: `${datos_especificos.resultado_resumen ?? 'La resolución de su trámite fue emitida.'} Descargue la resolución firmada desde esta notificación.`,
       referencia: identidad.movimiento_id,
+      documentoUrl,
+      hashSha256: evidenciaDocumento.hash,
+      cvd: evidenciaDocumento.cvd,
     };
   }
 

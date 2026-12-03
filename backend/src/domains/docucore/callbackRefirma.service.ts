@@ -1,8 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
 } from '../../shared/domain/errors/index.js';
 
@@ -16,36 +14,8 @@ export interface CallbackRefirma {
   s3_key: string;
 }
 
-export function verificarFirmaWebhook(
-  rawBody: Buffer,
-  firmaRecibida: string | undefined,
-  secreto: string,
-): void {
-  if (!firmaRecibida || !secreto) {
-    throw new ForbiddenError({
-      detail: 'Callback de Refirma no autenticado.',
-    });
-  }
-
-  const esperada = createHmac('sha256', secreto)
-    .update(rawBody)
-    .digest('hex');
-
-  const recibida = firmaRecibida.replace(/^sha256=/i, '').toLowerCase();
-
-  if (
-    !/^[a-f0-9]{64}$/.test(recibida) ||
-    recibida.length !== esperada.length ||
-    !timingSafeEqual(Buffer.from(recibida), Buffer.from(esperada))
-  ) {
-    throw new ForbiddenError({
-      detail: 'La firma del callback de Refirma es inválida.',
-    });
-  }
-}
-
 /**
- * Guarda la evidencia de firma devuelta por Refirma.
+ * Registra la evidencia de una firma ya validada por Firma Perú.
  * Esta función debe invocarse dentro de una transacción.
  */
 export async function registrarCallbackRefirma(
@@ -93,19 +63,33 @@ export async function registrarCallbackRefirma(
     });
   }
 
-  const resoluciones = await cliente.query<{ resolucion_id: string }>(
-    `SELECT resolucion_id
+  const resoluciones = await cliente.query<{
+    resolucion_id: string;
+    numero_borrador: string;
+    tipo_resolucion: string;
+    cvd: string | null;
+  }>(
+    `SELECT resolucion_id, numero_borrador, tipo_resolucion, cvd
        FROM sigd_doc.resolucion
       WHERE resolucion_id = $1
         AND expediente_id = $2
+        AND documento_adjunto_id = $3
         AND estado = 'EN_FIRMA'
       FOR UPDATE`,
-    [datos.resolucion_id, adjunto.expediente_id],
+    [datos.resolucion_id, adjunto.expediente_id, adjunto.documento_adjunto_id],
   );
   if (resoluciones.rowCount !== 1) {
     throw new ConflictError({
       code: 'RESOLUCION_NO_FIRMABLE',
       detail: 'La resolución indicada no pertenece al expediente o no está en estado EN_FIRMA.',
+    });
+  }
+
+  const cvd = resoluciones.rows[0].cvd?.trim().toUpperCase();
+  if (!cvd || !/^CVD-(?:19|20)\d{2}-(?:TIT|CONV|ADMIN)-\d{6}-[A-F0-9]{16}$/u.test(cvd)) {
+    throw new ConflictError({
+      code: 'RESOLUCION_CVD_INVALIDA',
+      detail: 'La resolución no tiene un CVD institucional único y válido previo a la firma.',
     });
   }
 
@@ -126,6 +110,7 @@ export async function registrarCallbackRefirma(
     `INSERT INTO sigd_doc.firma_digital_documento
       (
         documento_id,
+        cvd,
         sha256_firmado,
         firmante,
         fecha_sello_tsa,
@@ -133,10 +118,11 @@ export async function registrarCallbackRefirma(
         s3_key,
         estado
       )
-     VALUES ($1, $2, $3, $4, $5, $6, 'FIRMADO_DIGITALMENTE')
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'FIRMADO_DIGITALMENTE')
      RETURNING cvd`,
     [
       datos.documento_id,
+      cvd,
       datos.sha256_firmado.toLowerCase(),
       datos.firmante.trim(),
       datos.fecha_sello_tsa,

@@ -3,11 +3,8 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { getRequestContext } from '../../shared/request-context/request-context.js';
 import { UnauthorizedError } from '../../shared/domain/errors/index.js';
-import {
-  crearServicioResoluciones,
-  TIPOS_RESOLUCION,
-  type ServicioResoluciones,
-} from './resoluciones.service.js';
+import { TIPOS_RESOLUCION } from './resoluciones.service.js';
+import { crearResolucionFirmable, obtenerResolucionFirmable } from './resolucionFirmable.service.js';
 import { autenticarJwt } from '../../core/auth/auth.guard.js';
 import {
   requerirRolActivo,
@@ -28,22 +25,22 @@ import {
 const esquemaProyectar = z.object({
   expedienteId: z.string().uuid(),
   tipoResolucion: z.enum(TIPOS_RESOLUCION),
-  visto: z.string().min(10, 'El Visto debe tener al menos 10 caracteres.'),
-  considerandos: z.array(z.string().min(10, 'Cada considerando debe tener al menos 10 caracteres.')).min(1),
+  asunto: z.string().trim().min(10).max(500),
+  visto: z.string().trim().min(10, 'El Visto debe tener al menos 10 caracteres.').max(10_000),
+  considerandos: z.array(z.string().trim().min(10, 'Cada considerando debe tener al menos 10 caracteres.').max(10_000)).min(1).max(40),
   articulos: z
     .array(
       z.object({
         numero: z.number().int().positive('El número de artículo debe ser positivo.'),
-        texto: z.string().min(10, 'El texto del artículo debe tener al menos 10 caracteres.'),
+        texto: z.string().trim().min(10, 'El texto del artículo debe tener al menos 10 caracteres.').max(10_000),
       }),
     )
     .min(1),
-  distribucion: z.array(z.string().min(1)).min(1).optional(),
+  distribucion: z.array(z.string().trim().min(1).max(300)).max(30).optional(),
 });
 
 export function crearRouterResoluciones(pool: Pool): Router {
   const router = Router();
-  const servicio: ServicioResoluciones = crearServicioResoluciones(pool);
   router.use(autenticarJwt);
 
   async function proyectar(req: Request, res: Response): Promise<void> {
@@ -53,9 +50,10 @@ export function crearRouterResoluciones(pool: Pool): Router {
     // SEC-02: sólo roles institucionales vigentes pueden proyectar en expedientes accesibles.
     await verificarAccesoExpediente(pool, usuarioId, datos.expedienteId);
     const contexto = getRequestContext();
-    const proyecto = await servicio.proyectar({
+    const proyecto = await crearResolucionFirmable(pool, {
       expedienteId: datos.expedienteId,
       tipoResolucion: datos.tipoResolucion,
+      asunto: datos.asunto,
       visto: datos.visto,
       considerandos: datos.considerandos,
       articulos: datos.articulos,
@@ -65,13 +63,18 @@ export function crearRouterResoluciones(pool: Pool): Router {
     res.status(201).json({
       resolucionId: proyecto.id,
       numeroBorrador: proyecto.numero,
+      cvd: proyecto.cvd,
       correlation_id: contexto?.correlation_id,
     });
   }
 
   async function obtenerProyecto(req: Request, res: Response): Promise<void> {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const proyecto = await servicio.obtenerProyectoPorId(id);
+    const proyecto = await obtenerResolucionFirmable(pool, id);
+    if (!proyecto) {
+      res.status(404).json({ code: 'RESOLUCION_NO_ENCONTRADA', message: 'No se encontró la resolución.' });
+      return;
+    }
     const usuarioId = req.cuentaActual?.idUsuario;
     if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
     // SEC-02: la consulta valida el acceso sobre el expediente, no sólo el ID de resolución.
@@ -83,12 +86,17 @@ export function crearRouterResoluciones(pool: Pool): Router {
       tipoResolucion: proyecto.tipoResolucion,
       expedienteId: proyecto.expedienteId,
       estado: proyecto.estado,
+      asunto: proyecto.asunto,
       visto: proyecto.visto,
       considerandos: proyecto.considerandos,
       articulos: proyecto.articulos,
       distribucion: proyecto.distribucion,
       html: proyecto.html,
       creadoEn: proyecto.creadoEn,
+      documentoId: proyecto.documentoId,
+      nombreArchivo: proyecto.nombreArchivo,
+      hashSha256: proyecto.hashSha256,
+      cvd: proyecto.cvd,
       correlation_id: contexto?.correlation_id,
     });
   }

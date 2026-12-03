@@ -24,6 +24,9 @@ export interface DocumentoPendienteFirma {
   solicitanteNombre: string;
   fechaProyeccion: string;
   foliosTotal: number;
+  documentoId: string | null;
+  nombreArchivo: string | null;
+  hashSha256: string | null;
   s3PreviewUrl: string;
   puedeFirmar: boolean;
   motivoNoHabilitado?: string;
@@ -88,6 +91,9 @@ interface FilaPendiente {
   fecha_limite: string;
   folios_total: number;
   s3_referencia: string | null;
+  documento_id: string | null;
+  nombre_archivo: string | null;
+  sha256: string | null;
   puede_firmar: boolean;
   motivo_no_habilitado: string | null;
   total: string;
@@ -98,11 +104,14 @@ export async function listarPendientesFirma(
   usuarioId: string,
   parametros: z.infer<typeof esquemaConsulta>,
   configS3: ConfiguracionS3 = obtenerConfiguracionS3(),
+  rolesActivos: readonly string[] = [],
 ): Promise<ColaFirmaPendientes> {
   const cliente = await pool.connect();
   try {
-    const filtros: string[] = ["r.estado = 'BORRADOR_PENDIENTE_FIRMA'"];
-    const valores: unknown[] = [usuarioId];
+    // La bandeja debe representar la etapa en la que el director puede firmar.
+    // Los borradores no se ofrecen hasta que RutaDoc haya enviado el expediente.
+    const filtros: string[] = ["r.estado = 'EN_FIRMA'"];
+    const valores: unknown[] = [usuarioId, rolesActivos];
 
     if (parametros.tipoResolucion !== 'TODOS') {
       valores.push(parametros.tipoResolucion);
@@ -132,7 +141,11 @@ export async function listarPendientesFirma(
         COALESCE(e.fecha_limite, r.fecha_proyeccion + 30) AS fecha_limite,
         COALESCE(fol.folios_total, 0)::int AS folios_total,
         adj.s3_referencia,
+        adj.documento_id,
+        adj.nombre_archivo,
+        adj.sha256,
         (
+          $2::text[] && ARRAY['DIRECTOR', 'SUPER_ADMIN']::text[] OR
           EXISTS (
             SELECT 1
               FROM sigd_org.facultad_despacho fd
@@ -149,7 +162,7 @@ export async function listarPendientesFirma(
                AND (ed.tipo_resolucion IS NULL OR ed.tipo_resolucion = r.tipo_resolucion)
           )
         ) AS puede_firmar,
-        COALESCE(
+        CASE WHEN $2::text[] && ARRAY['DIRECTOR', 'SUPER_ADMIN']::text[] THEN NULL ELSE COALESCE(
           (
             SELECT fd.motivo_no_habilitado
               FROM sigd_org.facultad_despacho fd
@@ -168,7 +181,7 @@ export async function listarPendientesFirma(
                AND (ed.tipo_resolucion IS NULL OR ed.tipo_resolucion = r.tipo_resolucion)
              LIMIT 1
           )
-        ) AS motivo_no_habilitado,
+        ) END AS motivo_no_habilitado,
         COUNT(*) OVER ()::text AS total
       FROM sigd_doc.resolucion r
       JOIN sigd_doc.expediente e
@@ -181,9 +194,18 @@ export async function listarPendientesFirma(
         WHERE x.expediente_id = r.expediente_id
       ) fol ON TRUE
       LEFT JOIN LATERAL (
-        SELECT 's3://' || a.s3_bucket || '/' || a.s3_key AS s3_referencia
+        SELECT
+          's3://' || a.s3_bucket || '/' || a.s3_key AS s3_referencia,
+          a.documento_adjunto_id AS documento_id,
+          a.nombre_archivo,
+          a.sha256
         FROM sigd_doc.documento_adjunto a
-        WHERE a.expediente_id = r.expediente_id
+        JOIN sigd_doc.tipo_documento td
+          ON td.tipo_documental_id = a.tipo_documental_id
+         AND td.vigente
+         AND td.exige_firma
+        WHERE a.documento_adjunto_id = r.documento_adjunto_id
+          AND a.expediente_id = r.expediente_id
         ORDER BY a.creado_en DESC
         LIMIT 1
       ) adj ON TRUE
@@ -212,6 +234,9 @@ export async function listarPendientesFirma(
         solicitanteNombre: fila.solicitante_nombre,
         fechaProyeccion: new Date(fila.fecha_proyeccion).toISOString(),
         foliosTotal: fila.folios_total,
+        documentoId: fila.documento_id,
+        nombreArchivo: fila.nombre_archivo,
+        hashSha256: fila.sha256?.trim().toLowerCase() ?? null,
         s3PreviewUrl: clave
           ? generarUrlPresigned(clave, { ...configS3, endpoint: configS3.publicEndpoint })
           : '',
@@ -263,7 +288,7 @@ export function crearRouterFirma(pool: Pool): Router {
       });
     }
 
-    const cola = await listarPendientesFirma(pool, identidad.idUsuario, parametros);
+    const cola = await listarPendientesFirma(pool, identidad.idUsuario, parametros, undefined, identidad.roles);
     res.status(200).json(cola);
   });
 

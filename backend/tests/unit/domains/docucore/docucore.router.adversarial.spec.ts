@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from 'pg';
 import { crearRouterDocuCore } from '../../../../src/domains/docucore/docucore.router.js';
 import { errorMiddleware } from '../../../../src/middleware/error-middleware.js';
 import { firmarTokenAcceso } from '../../../../src/core/auth/jwt.service.js';
+import type { GeneradorUrlDescarga } from '../../../../src/domains/docucore/validadorCvd.controller.js';
 
 describe('docucore.router.ts — Adversarial Route Parameter Verification', () => {
   const expedienteId = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12';
@@ -47,17 +48,21 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
         }
         if (queryText.includes('FROM sigd_doc.firma_digital_documento')) {
           const cvdParam = params?.[0];
-          if (cvdParam === 'CVD-VALID-123456') {
+          if (cvdParam === 'CVD-2026-TIT-000123-A1B2C3D4E5F60718') {
             return Promise.resolve({
               rows: [
                 {
-                  cvd: 'CVD-VALID-123456',
+                  cvd: 'CVD-2026-TIT-000123-A1B2C3D4E5F60718',
                   sha256_firmado: 'a'.repeat(64),
                   firmante: 'Director',
                   fecha_sello_tsa: new Date('2026-01-01T12:00:00Z'),
                   estado: 'FIRMADO_DIGITALMENTE',
                   s3_bucket: 'sigd-bucket',
                   s3_key: 'docs/123.pdf',
+                  numero_borrador: 'RD-2026-000123',
+                  tipo_resolucion: 'DIRECTORAL_TITULACION',
+                  asunto: 'Emisión de título profesional técnico',
+                  firmado_en: new Date('2026-01-01T12:00:00Z'),
                 },
               ],
               rowCount: 1,
@@ -75,6 +80,11 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
       query: mockClient.query,
     } as unknown as Pool;
 
+    const cvdStorage: GeneradorUrlDescarga = {
+      generarUrlDescarga: vi.fn().mockResolvedValue('https://storage.example/firmado.pdf'),
+      obtenerSha256: vi.fn().mockResolvedValue('a'.repeat(64)),
+    };
+
     const app = express();
     app.use(express.json());
 
@@ -91,7 +101,7 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
       });
     }
 
-    app.use(crearRouterDocuCore(mockPool));
+    app.use(crearRouterDocuCore(mockPool, cvdStorage));
     app.use(errorMiddleware);
 
     return { app, mockClient, mockPool };
@@ -212,8 +222,8 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
     });
   });
 
-  describe('POST /v1/firma/callback-refirma — rawBody and webhook validation', () => {
-    it('rejects missing rawBody with ValidationError (400 / RFC 7807)', async () => {
+  describe('POST /v1/firma/callback-refirma — legacy endpoint disabled', () => {
+    it('does not accept manually asserted signature evidence', async () => {
       const { app } = setupApp();
       const res = await request(app)
         .post('/v1/firma/callback-refirma')
@@ -226,17 +236,8 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
           s3_key: 'docs/doc.pdf',
         });
 
-      expect(res.status).toBe(400);
-      expect(res.headers['content-type']).toContain('application/problem+json');
-      expect(res.body.code).toBe('VALIDATION_ERROR');
-      expect(res.body.invalid_params).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            name: 'rawBody',
-            reason: 'No se recibió el cuerpo original para validar el callback.',
-          }),
-        ]),
-      );
+      expect(res.status).toBe(410);
+      expect(res.body.code).toBe('CALLBACK_FIRMA_LEGADO_DESHABILITADO');
     });
   });
 
@@ -269,11 +270,11 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
 
     it('returns 200 with document details if CVD is valid and exists', async () => {
       const { app } = setupApp();
-      const res = await request(app).get('/v1/validador-cvd/verificar/CVD-VALID-123456');
+      const res = await request(app).get('/v1/validador-cvd/verificar/CVD-2026-TIT-000123-A1B2C3D4E5F60718');
 
       expect(res.status).toBe(200);
       expect(res.body.valido).toBe(true);
-      expect(res.body.cvd).toBe('CVD-VALID-123456');
+      expect(res.body.cvd).toBe('CVD-2026-TIT-000123-A1B2C3D4E5F60718');
     });
   });
 });

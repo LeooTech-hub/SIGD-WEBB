@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import AcademicWorkflowStepper from "../../components/flujos/AcademicWorkflowStepper";
 import BuscadorExpedientes from "../../components/flujos/BuscadorExpedientes";
@@ -72,6 +72,7 @@ function WorkflowAcademicoRemoto() {
 }
 
 function WorkflowAcademicoContenido({ estadoWorkflow }: { estadoWorkflow: EstadoWorkflowVista }) {
+  const navigate = useNavigate();
   const [ahora, setAhora] = useState(() => Date.now());
 
   useEffect(() => {
@@ -99,7 +100,6 @@ function WorkflowAcademicoContenido({ estadoWorkflow }: { estadoWorkflow: Estado
     observarEtapaActual,
     subsanar,
     reanudarRevision,
-    firmarDocumento,
     anularTramite,
     marcarRequisito,
   } = estadoWorkflow;
@@ -167,9 +167,9 @@ function WorkflowAcademicoContenido({ estadoWorkflow }: { estadoWorkflow: Estado
       clases: "bg-blue-700 hover:bg-blue-800 text-white",
     },
     {
-      etiqueta: "Firmar documento (PAdES-BES)",
+      etiqueta: "Abrir bandeja de firma digital",
       habilitada: puedeFirmar,
-      onClick: firmarDocumento,
+      onClick: () => navigate("/flujo-validez-legal/firma"),
       clases: "bg-emerald-700 hover:bg-emerald-800 text-white",
     },
   ];

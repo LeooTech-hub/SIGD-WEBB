@@ -125,7 +125,7 @@ const mockNotificacionNoLeida: Notificacion = {
     tamanoArchivo: "1.45 MB",
     hashIntegridadSha256:
       "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
-    cvd: "CVD-2026-RD-0412-7F83B1",
+    cvd: "CVD-2026-TIT-000412-89ABCDEF01234567",
     firmantes: [
       {
         nombre: "Ing. Rolando Ramírez Peña",

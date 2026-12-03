@@ -25,10 +25,7 @@ describe('destino Outbox de Casilla', () => {
     return { query, cliente: { query } as unknown as PoolClient };
   }
 
-  it.each([
-    ['ExpedienteObservado', { motivo: 'Falta el requisito' }, 'NOTIFICACION DE OBSERVACION', 'Falta el requisito'],
-    ['ExpedienteAtendido', { resultado_resumen: 'La solicitud fue atendida' }, 'Notificación de Acto Administrativo', 'La solicitud fue atendida'],
-  ] as const)('deposita %s con CUT y contenido de la actuación, sin inferir un PDF', async (tipo, datos, acto, cuerpo) => {
+  it('deposita la observación con CUT y contenido de la actuación', async () => {
     const { cliente, query } = conexion();
     query.mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ ...cuenta, codigo_expediente: CUT }] })
@@ -36,12 +33,12 @@ describe('destino Outbox de Casilla', () => {
 
     const resultado = await new DestinoCasilla().depositar({
       ...evento,
-      tipo_evento: tipo,
+      tipo_evento: 'ExpedienteObservado',
       payload: {
         destinatario_usuario_id: USER,
         identidad: { expediente_id: EXPEDIENTE, movimiento_id: MOVIMIENTO },
         contexto: { usuario_actor_id: 'operador' },
-        datos_especificos: datos,
+        datos_especificos: { motivo: 'Falta el requisito' },
       },
     }, cliente);
 
@@ -52,8 +49,41 @@ describe('destino Outbox de Casilla', () => {
     expect(sql).toContain(" 'NO_LEIDO'");
     expect(sql).toContain('ON CONFLICT (evento_outbox_id) DO NOTHING');
     expect(params).toEqual([
-      evento.id_evento, USER, cuenta.correo, expect.any(String), CUT, acto,
-      null, JSON.stringify(cuerpo), MOVIMIENTO, null, null, null,
+      evento.id_evento, USER, cuenta.correo, 'Expediente observado', CUT, 'NOTIFICACION DE OBSERVACION',
+      null, JSON.stringify('Falta el requisito'), MOVIMIENTO, null, null, null,
+    ]);
+  });
+
+  it('entrega en Casilla el PDF firmado y su evidencia CVD tras atender el expediente', async () => {
+    const { cliente, query } = conexion();
+    const documentoUrl = 's3://privado/firmados/EXP-2026-000123/resolucion.pdf';
+    const cvd = 'CVD-2026-TIT-000123-A1B2C3D4E5F60718';
+    query.mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ...cuenta, codigo_expediente: CUT }] })
+      .mockResolvedValueOnce({ rows: [{ numero_borrador: 'RD-2026-000123', s3_bucket: 'privado', s3_key: 'firmados/EXP-2026-000123/resolucion.pdf' }] })
+      .mockResolvedValueOnce({ rows: [{ hash: HASH, cvd }] })
+      .mockResolvedValueOnce({ rows: [deposito] });
+
+    const resultado = await new DestinoCasilla().depositar({
+      ...evento,
+      tipo_evento: 'ExpedienteAtendido',
+      payload: {
+        destinatario_usuario_id: USER,
+        identidad: { expediente_id: EXPEDIENTE, movimiento_id: MOVIMIENTO },
+        contexto: { usuario_actor_id: 'operador' },
+        datos_especificos: { resultado_resumen: 'La solicitud fue atendida' },
+      },
+    }, cliente);
+
+    expect(resultado).toEqual(deposito);
+    expect(query.mock.calls[2][0]).toContain("r.estado IN ('FIRMADA', 'NOTIFICADA')");
+    expect(query.mock.calls[2][1]).toEqual([EXPEDIENTE]);
+    expect(query.mock.calls[3][1]).toEqual(['privado', 'firmados/EXP-2026-000123/resolucion.pdf', USER, CUT]);
+    expect(query.mock.calls[4][1]).toEqual([
+      evento.id_evento, USER, cuenta.correo, 'Resolución directoral emitida — Expediente atendido', CUT,
+      'RESOLUCION', 'RD-2026-000123',
+      JSON.stringify('La solicitud fue atendida Descargue la resolución firmada desde esta notificación.'),
+      MOVIMIENTO, documentoUrl, HASH, cvd,
     ]);
   });
 

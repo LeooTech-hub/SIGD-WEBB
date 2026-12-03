@@ -47,7 +47,7 @@ describe('FSM académica persistente', () => {
     expect(reanudado.etapas[0].observacion).toBeUndefined();
   });
 
-  it('marca requisitos y genera hash SHA-256/CVD al firmar', () => {
+  it('bloquea la firma simulada y exige la resolución digital del director', () => {
     const actual = workflow('EN_REVISION');
     actual.etapaActualId = 2;
     aplicarTransicion(actual, {
@@ -55,10 +55,10 @@ describe('FSM académica persistente', () => {
     });
     aplicarTransicion(actual, { transicion: 'aprobar_etapa' });
     expect(actual.estado).toBe('PARA_FIRMA');
-    aplicarTransicion(actual, { transicion: 'firmar' });
-    expect(actual.estado).toBe('RESUELTO');
-    expect(actual.certificado?.hashSha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(actual.certificado?.cvd).toMatch(/^CVD-\d{4}-TIT-/);
+    expect(() => aplicarTransicion(actual, { transicion: 'firmar' }))
+      .toThrow(/firma simulada está deshabilitada/i);
+    expect(actual.estado).toBe('PARA_FIRMA');
+    expect(actual.certificado).toBeUndefined();
   });
 
   it('rechaza transiciones fuera del estado permitido', () => {

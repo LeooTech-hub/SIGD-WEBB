@@ -1,79 +1,63 @@
-export type TipoActoAdministrativo =
-  | "RD"
-  | "ACTA"
-  | "CERTIFICADO"
-  | "OFICIO"
-  | "CONSTANCIA";
+export type TipoResolucion =
+  | 'DIRECTORAL_TITULACION'
+  | 'DIRECTORAL_CONVALIDACION'
+  | 'DIRECTORAL_ADMINISTRATIVA';
 
-export type EstadoFirmaDocumento = "PENDIENTE" | "FIRMADO" | "OBSERVADO";
-
-export interface DocumentoOficial {
-  idDocumento: number;
-  idTramite: number;
-  tipoActo: TipoActoAdministrativo;
-  numeroCorrelativo: string;
-  anio: number;
+export interface DocumentoPendienteFirma {
+  resolucionId: string;
+  expedienteId: string;
+  cut: string;
+  numeroBorrador: string;
+  tipoResolucion: TipoResolucion;
   asunto: string;
-  urlPdfOriginal: string;
-  urlPdfFirmado?: string;
-  hashSha256: string;
-  cvd?: string;
-  estadoFirma: EstadoFirmaDocumento;
-  fechaGeneracion: string;
+  solicitanteNombre: string;
+  fechaProyeccion: string;
+  foliosTotal: number;
+  documentoId: string | null;
+  nombreArchivo: string | null;
+  hashSha256: string | null;
+  s3PreviewUrl: string;
+  puedeFirmar: boolean;
+  motivoNoHabilitado?: string;
+  diasHabilesRestantes: number;
+  prioridad: 'CRITICA' | 'ALTA' | 'MEDIA' | 'BAJA';
 }
 
-export type ProveedorFirma = "REFIRMA_RENIEC" | "IOFE_INDECOPI";
+export interface ColaFirmaPendientes {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  documentos: DocumentoPendienteFirma[];
+}
 
-export interface FirmaDigitalRegistro {
-  idFirma: number;
-  idDocumento: number;
-  firmanteDni: string;
+export interface EstadoFirmaPeru {
+  proveedor: 'FIRMA_PERU_WEB';
+  listo: boolean;
+  firmadorDisponible: boolean;
+  validadorDisponible: boolean;
+  firmanteNombre: string | null;
+  bloqueos: string[];
+  urlFirmador: string;
+}
+
+export interface SesionFirmaPeruResponse {
+  sesionId: string;
+  parametros: string;
+  puertoFirmador: number;
+  urlFirmador: string;
+  numeroBorrador: string;
+  cut: string;
+  asunto: string;
   firmanteNombre: string;
-  cargo: string;
-  proveedorFirma: ProveedorFirma;
-  selloTiempoTimestamp: string;
-  estado: "VALIDO" | "REVOCADO" | "INVALIDO";
+  expiraEn: string;
+  estadoResolucion: string;
 }
 
-export type MecanismoFirma = "DNIE" | "TOKEN_USB" | "CERTIFICADO_SOFTWARE";
-
-export interface RefirmaParamDTO {
-  idDocumento: number;
-  firmanteDni: string;
-  tokenSesion: string;
-  hashSha256: string;
-  urlCallback: string;
-  proveedor: ProveedorFirma;
+export interface EstadoResolucionFirmada {
+  resolucionId: string;
+  estado: string;
+  firmada: boolean;
+  cvd: string | null;
+  firmante: string | null;
+  fechaSelloTsa: string | null;
 }
-
-export interface FirmadoPadesDTO {
-  idDocumento: number;
-  tokenSesion: string;
-  archivoFirmadoBase64: string;
-  selloTiempoTokenBase64: string;
-}
-
-export interface RefirmaRespuestaDTO {
-  cvd: string;
-  urlFirmado: string;
-  timestamp: string;
-}
-
-export type EstadoGatewayRefirma =
-  | "INACTIVO"
-  | "PREPARANDO"
-  | "CONECTANDO"
-  | "ESPERANDO_PIN"
-  | "SOLICITANDO_TSA"
-  | "SELLANDO_CVD"
-  | "COMPLETADO"
-  | "ERROR"
-  | "TIMEOUT";
-
-export type PasoProcesoFirma =
-  | "CONECTANDO_AGENTE"
-  | "ESPERANDO_PIN"
-  | "SOLICITANDO_TSA"
-  | "SELLANDO_CVD";
-
-export type EstadoFirmaLote = "PENDIENTE" | "EN_FIRMA" | "FIRMADO" | "ERROR";
