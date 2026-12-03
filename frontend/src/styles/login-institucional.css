@@ -728,3 +728,116 @@
   .sigd-auth--master .sigd-auth__control,
   .sigd-auth--master .sigd-auth__submit { transition: none; }
 }
+
+/* Ajuste institucional para que el acceso siga la paleta sobria del portal. */
+.sigd-auth--master {
+  --sigd-navy: #103a70;
+  --sigd-blue: #145ca8;
+  --sigd-bright: #1474c8;
+  --sigd-gold: #c6a052;
+  --sigd-ivory: #f5f7fa;
+  --sigd-text: #173452;
+  background: #f5f7fa;
+}
+
+.sigd-auth--master .sigd-auth__hero::after {
+  background: linear-gradient(180deg, transparent 54%, rgb(9 35 68 / 18%) 70%, rgb(9 35 68 / 78%) 100%);
+}
+
+.sigd-auth--master .sigd-auth__access {
+  background: #fff;
+}
+
+.sigd-auth--master .sigd-auth__divider-fill {
+  fill: #fff;
+}
+
+.sigd-auth--master .sigd-auth__divider-blue {
+  stroke: #4f80b2;
+  stroke-width: 8;
+}
+
+.sigd-auth--master .sigd-auth__divider-gold {
+  stroke: #c6a052;
+  stroke-width: 1.6;
+}
+
+.sigd-auth--master .sigd-auth__top-accent,
+.sigd-auth--master .sigd-auth__access::after {
+  display: none;
+}
+
+.sigd-auth--master .sigd-auth__model-link {
+  color: #174a7e;
+}
+
+.sigd-auth--master .sigd-auth__model-link--secure {
+  border-color: #c7d5e3;
+  color: #174a7e;
+  background: #f5f8fb;
+}
+
+.sigd-auth--master .sigd-auth__panel-header,
+.sigd-auth--master .sigd-auth__brand strong,
+.sigd-auth--master .sigd-auth__login h2 {
+  color: #103a70;
+}
+
+.sigd-auth--master .sigd-auth__brand small,
+.sigd-auth--master .sigd-auth__intro,
+.sigd-auth--master .sigd-auth__feature strong {
+  color: #5e7187;
+}
+
+.sigd-auth--master .sigd-auth__gold-rule {
+  background: #c6a052;
+}
+
+.sigd-auth--master .sigd-auth__control {
+  border-color: #cbd6e2;
+  color: #173452;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(16, 58, 112, 0.04);
+}
+
+.sigd-auth--master .sigd-auth__control:focus-within {
+  border-color: #4a8bc6;
+  box-shadow: 0 0 0 3px rgba(20, 92, 168, 0.12);
+}
+
+.sigd-auth--master .sigd-auth__control > svg,
+.sigd-auth--master .sigd-auth__password-toggle {
+  color: #426d9a;
+}
+
+.sigd-auth--master .sigd-auth__control input {
+  color: #173452;
+}
+
+.sigd-auth--master .sigd-auth__control input::placeholder {
+  color: #8b9caf;
+}
+
+.sigd-auth--master .sigd-auth__submit {
+  border-color: #145ca8;
+  color: #fff;
+  background: #145ca8;
+  box-shadow: 0 4px 12px rgba(20, 92, 168, 0.17);
+}
+
+.sigd-auth--master .sigd-auth__submit:hover:not(:disabled) {
+  background: #0f4e91;
+  box-shadow: 0 6px 16px rgba(20, 92, 168, 0.2);
+}
+
+.sigd-auth--master .sigd-auth__feature > svg {
+  color: #145ca8;
+}
+
+.sigd-auth--master .sigd-auth__feature:not(:last-child)::after {
+  background: #dbe4ed;
+}
+
+.sigd-auth--master .sigd-auth__footer {
+  color: #708196;
+}

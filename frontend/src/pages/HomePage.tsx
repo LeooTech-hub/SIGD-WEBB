@@ -3,17 +3,15 @@ import {
   BarChart3,
   BellRing,
   Boxes,
-  CheckCircle2,
   FileCheck2,
   FileInput,
   Fingerprint,
   Search,
   Receipt,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import heroEstudianteImg from "../assets/hero-estudiante-sigd.jpg";
+import campusImg from "../assets/campus-iestp-suiza-login.png";
 import { useAuthStore } from "../stores/authStore";
 import { PERMISOS, tienePermiso } from "../auth/permissions";
 import "../styles/home-moderno.css";
@@ -141,105 +139,83 @@ export default function HomePage() {
     }
     return !("permisos" in seccion) || seccion.permisos.some((permiso) => tienePermiso(permisosUsuario, permiso));
   });
+  const rutasPrincipales = new Set(["/consulta", "/validador-cvd", "/registro"]);
+  const serviciosPrincipales = seccionesVisibles.filter((seccion) => rutasPrincipales.has(seccion.ruta));
+  const otrosModulos = seccionesVisibles.filter((seccion) => !rutasPrincipales.has(seccion.ruta));
+
+  const renderTarjeta = ({ titulo, subtitulo, descripcion, ruta, icono: Icono, destacado, acento }: (typeof seccionesVisibles)[number]) => (
+    <Link
+      key={ruta}
+      to={ruta}
+      data-accent={acento}
+      className={`sigd-module-card--modern${destacado ? " is-featured" : ""}${ruta === "/consulta" ? " is-primary" : ""}`}
+    >
+      <span className="sigd-module-icon"><Icono aria-hidden="true" size={23} /></span>
+      <span className="sigd-module-code">{subtitulo}</span>
+      <h3>{titulo}</h3>
+      <p>{descripcion}</p>
+      <span className="sigd-module-action">Abrir módulo <ArrowUpRight aria-hidden="true" size={16} /></span>
+    </Link>
+  );
 
   return (
-    <main className="sigd-home-page">
-      <section className="sigd-home-hero-grid" aria-labelledby="home-title">
-        <div className="sigd-home-hero-copy">
+    <main className="sigd-home-page sigd-home-page--portal">
+      <section className="sigd-home-hero--portal" aria-labelledby="home-title">
+        <div className="sigd-home-copy--portal">
           <div className="sigd-home-eyebrow-pill">
             <span className="sigd-home-eyebrow-dot" aria-hidden="true" />
-            <span>IESTP “Suiza” · Pucallpa · Plataforma Digital</span>
+            <span>IESTP “Suiza” · Pucallpa</span>
           </div>
-
-          <h1 id="home-title">
-            Gestión documental
-            <br />
-            <em>conectada y segura.</em>
-          </h1>
-
-          <p>
-            Consulta el estado de tu documentación estudiantil al instante sin cuenta,
-            o administra trámites, notificaciones y verificación legal desde una sola plataforma moderna.
-          </p>
-
-          <div className="sigd-home-cta-row" aria-label="Acciones principales">
-            <Link to="/consulta" className="sigd-home-btn-primary">
-              <Search aria-hidden="true" size={18} />
-              <span>Consultar mi trámite</span>
-              <ArrowUpRight aria-hidden="true" size={17} />
-            </Link>
-            <Link to="/validador-cvd" className="sigd-home-btn-secondary">
-              <ShieldCheck aria-hidden="true" size={17} />
-              <span>Verificar documento</span>
-            </Link>
-          </div>
-
-          <div className="sigd-home-metrics-modern" aria-label="Capacidades principales">
-            <span><strong>360°</strong> Trazabilidad</span>
-            <span><strong>24/7</strong> Consulta sin cuenta</span>
-            <span><strong>CVD</strong> Validez documental</span>
-          </div>
+          <h1 id="home-title">Gestión documental simple, segura y eficiente</h1>
+          <span className="sigd-home-gold-rule" aria-hidden="true" />
+          <p>Gestiona tus trámites, documentos y procedimientos institucionales en línea, con agilidad y plena seguridad.</p>
         </div>
 
-        <div className="sigd-home-visual">
-          <div className="sigd-home-visual-aura" aria-hidden="true" />
-          <div className="sigd-home-visual-frame">
-            <div className="sigd-home-visual-media">
-              <img
-                src={heroEstudianteImg}
-                alt="Estudiante consultando el estado de su documentación académica en línea"
-              />
-            </div>
-          </div>
+        <figure className="sigd-home-campus-frame">
+          <img src={campusImg} alt="Ingreso principal del IESTP Suiza en Pucallpa" />
+        </figure>
 
-          <div className="sigd-home-float-badge sigd-home-float-badge--top">
-            <span className="sigd-home-float-icon sigd-home-float-icon--emerald" aria-hidden="true">
-              <CheckCircle2 size={18} />
-            </span>
-            <div>
-              <strong>Consulta 24/7 sin cuenta</strong>
-              <small>Solo con tu código CUT</small>
-            </div>
-          </div>
-
-          <div className="sigd-home-float-badge sigd-home-float-badge--bottom">
-            <span className="sigd-home-float-icon sigd-home-float-icon--violet" aria-hidden="true">
-              <Sparkles size={18} />
-            </span>
-            <div>
-              <strong>Seguimiento en tiempo real</strong>
-              <small>Protegido · Ley N° 29733</small>
-            </div>
-          </div>
+        <div className="sigd-home-cta-row sigd-home-cta-row--portal" aria-label="Acciones principales">
+          <Link to="/consulta" className="sigd-home-btn-primary">
+            <Search aria-hidden="true" size={18} />
+            <span>Consultar mi trámite</span>
+            <ArrowUpRight aria-hidden="true" size={17} />
+          </Link>
+          <Link to="/validador-cvd" className="sigd-home-btn-secondary">
+            <ShieldCheck aria-hidden="true" size={17} />
+            <span>Verificar documento</span>
+          </Link>
         </div>
       </section>
 
-      <section className="sigd-module-section" aria-labelledby="modules-title">
+      <section className="sigd-module-section sigd-home-services" aria-labelledby="modules-title">
         <div className="sigd-section-heading">
           <div>
-            <span className="sigd-section-kicker">Servicios en línea</span>
+            <span className="sigd-section-kicker">Servicios principales</span>
             <h2 id="modules-title">¿Qué necesitas hacer?</h2>
           </div>
-          <p>Consulta un trámite, verifica un documento o accede a tu cuenta.</p>
+          <p>Accede fácilmente a los servicios digitales del instituto.</p>
         </div>
 
-        <div className="sigd-module-grid sigd-module-grid--balanced">
-          {seccionesVisibles.map(({ titulo, subtitulo, descripcion, ruta, icono: Icono, destacado, acento }) => (
-            <Link
-              key={ruta}
-              to={ruta}
-              data-accent={acento}
-              className={`sigd-module-card--modern${destacado ? " is-featured" : ""}${ruta === "/consulta" ? " is-primary" : ""}`}
-            >
-              <span className="sigd-module-icon"><Icono aria-hidden="true" size={23} /></span>
-              <span className="sigd-module-code">{subtitulo}</span>
-              <h3>{titulo}</h3>
-              <p>{descripcion}</p>
-              <span className="sigd-module-action">Abrir módulo <ArrowUpRight aria-hidden="true" size={16} /></span>
-            </Link>
-          ))}
+        <div className="sigd-module-grid--balanced sigd-home-services-grid">
+          {serviciosPrincipales.map(renderTarjeta)}
         </div>
       </section>
+
+      {otrosModulos.length > 0 && (
+        <section className="sigd-module-section sigd-home-services sigd-home-other-modules" aria-labelledby="other-modules-title">
+          <div className="sigd-section-heading">
+            <div>
+              <span className="sigd-section-kicker">Plataforma institucional</span>
+              <h2 id="other-modules-title">Más módulos SIGD</h2>
+            </div>
+            <p>Herramientas de atención y gestión disponibles para tu perfil.</p>
+          </div>
+          <div className="sigd-module-grid--balanced sigd-home-services-grid">
+            {otrosModulos.map(renderTarjeta)}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

@@ -1,0 +1,1156 @@
+/* Prototipo visual SIGD: blanco, azul institucional, turquesa y acento dorado. */
+.sigd-app-frame {
+  min-height: 100vh;
+  min-height: 100svh;
+  color: #17345f;
+  background: #f4f8fd;
+  font-family: Inter, "Segoe UI", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.sigd-app-redesign {
+  --portal-navy: #102f68;
+  --portal-blue: #1455a4;
+  --portal-turquoise: #08b9ae;
+  --portal-gold: #d5a12b;
+  --portal-ink: #17345f;
+  --portal-muted: #5d718c;
+  --portal-border: #dce6f2;
+  min-height: 100vh;
+  min-height: 100svh;
+  color: var(--portal-ink);
+  background: #f5f8fc;
+}
+
+.sigd-app-redesign .sigd-app-header {
+  border-bottom: 1px solid #d9e4f0;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 4px 18px rgba(23, 52, 95, 0.07);
+  backdrop-filter: blur(16px);
+}
+
+.sigd-app-redesign .sigd-header-inner {
+  width: min(1480px, calc(100% - 48px));
+  min-height: 72px;
+  gap: 18px;
+}
+
+.sigd-app-redesign .sigd-brand,
+.sigd-app-redesign .sigd-brand-title {
+  color: var(--portal-navy);
+}
+
+.sigd-app-redesign .sigd-brand-logo {
+  border-color: #dce7f4;
+  box-shadow: 0 4px 12px rgba(16, 47, 104, 0.1);
+}
+
+.sigd-app-redesign .sigd-brand-copy {
+  color: #70819a;
+}
+
+.sigd-app-redesign .sigd-brand-title {
+  letter-spacing: 0.035em;
+}
+
+.sigd-app-redesign .sigd-brand-title small {
+  color: #fff;
+  background: var(--portal-blue);
+}
+
+.sigd-app-redesign .sigd-nav-link,
+.sigd-app-redesign .sigd-mobile-link {
+  color: #4c6281;
+}
+
+.sigd-app-redesign .sigd-nav-link:hover,
+.sigd-app-redesign .sigd-nav-link:focus-visible,
+.sigd-app-redesign .sigd-nav-link.is-active,
+.sigd-app-redesign .sigd-mobile-link:hover,
+.sigd-app-redesign .sigd-mobile-link.is-active {
+  color: var(--portal-navy);
+  background: #edf5ff;
+}
+
+.sigd-app-redesign .sigd-nav-link.is-active {
+  box-shadow: inset 0 -2px 0 var(--portal-turquoise);
+}
+
+.sigd-app-redesign .sigd-access-link,
+.sigd-app-redesign .sigd-menu-toggle {
+  border: 1px solid #164c9b;
+  color: #fff;
+  background: #164c9b;
+  box-shadow: 0 5px 14px rgba(20, 85, 164, 0.15);
+}
+
+.sigd-app-redesign .sigd-access-link:hover,
+.sigd-app-redesign .sigd-menu-toggle:hover {
+  background: #103f86;
+}
+
+.sigd-app-redesign .sigd-header-line {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--portal-blue) 28%, var(--portal-turquoise) 70%, var(--portal-gold) 92%, transparent);
+  box-shadow: none;
+}
+
+.sigd-app-redesign .sigd-app-content {
+  color: var(--portal-ink);
+  animation: none;
+}
+
+.sigd-app-redesign .sigd-app-content main {
+  min-height: calc(100svh - 126px) !important;
+  color: var(--portal-ink) !important;
+  background: #f5f8fc !important;
+}
+
+.sigd-app-redesign .sigd-app-content main > header {
+  border-color: var(--portal-border) !important;
+  color: var(--portal-ink) !important;
+  background: #fff !important;
+  box-shadow: 0 3px 14px rgba(23, 52, 95, 0.045) !important;
+  backdrop-filter: none;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="bg-white"],
+.sigd-app-redesign .sigd-app-content [class~="bg-gray-50"] {
+  border-color: var(--portal-border) !important;
+  color: var(--portal-ink);
+  background: #fff !important;
+  box-shadow: 0 5px 18px rgba(23, 52, 95, 0.055);
+}
+
+.sigd-app-redesign .sigd-app-content [class~="bg-slate-50"],
+.sigd-app-redesign .sigd-app-content [class~="bg-slate-100"],
+.sigd-app-redesign .sigd-app-content [class~="bg-gray-100"] {
+  border-color: #e3ebf5 !important;
+  color: var(--portal-ink);
+  background: #f5f8fc !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class*="from-blue-50"],
+.sigd-app-redesign .sigd-app-content [class*="from-sky-50"],
+.sigd-app-redesign .sigd-app-content [class~="bg-blue-50"],
+.sigd-app-redesign .sigd-app-content [class~="bg-sky-50"] {
+  color: #24466f;
+  background: #eff6ff !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="bg-emerald-50"],
+.sigd-app-redesign .sigd-app-content [class*="bg-emerald-50/"] {
+  color: #155b43;
+  background: #eef9f4 !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="bg-amber-50"],
+.sigd-app-redesign .sigd-app-content [class*="bg-amber-50/"] {
+  color: #795410;
+  background: #fff8e8 !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="bg-red-50"] {
+  color: #8f2933;
+  background: #fff1f1 !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="text-slate-950"],
+.sigd-app-redesign .sigd-app-content [class~="text-slate-900"],
+.sigd-app-redesign .sigd-app-content [class~="text-slate-800"],
+.sigd-app-redesign .sigd-app-content [class~="text-gray-900"],
+.sigd-app-redesign .sigd-app-content [class~="text-gray-800"] {
+  color: #17345f !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="text-slate-700"],
+.sigd-app-redesign .sigd-app-content [class~="text-slate-600"],
+.sigd-app-redesign .sigd-app-content [class~="text-gray-700"],
+.sigd-app-redesign .sigd-app-content [class~="text-gray-600"] {
+  color: #455f80 !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="text-slate-500"],
+.sigd-app-redesign .sigd-app-content [class~="text-slate-400"],
+.sigd-app-redesign .sigd-app-content [class~="text-gray-500"] {
+  color: #71839d !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="text-blue-950"],
+.sigd-app-redesign .sigd-app-content [class~="text-blue-900"],
+.sigd-app-redesign .sigd-app-content [class~="text-blue-800"] {
+  color: #173f7b !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="text-emerald-900"],
+.sigd-app-redesign .sigd-app-content [class~="text-emerald-800"] { color: #176248 !important; }
+.sigd-app-redesign .sigd-app-content [class~="text-amber-900"],
+.sigd-app-redesign .sigd-app-content [class~="text-amber-800"] { color: #805813 !important; }
+.sigd-app-redesign .sigd-app-content [class~="text-red-900"],
+.sigd-app-redesign .sigd-app-content [class~="text-red-800"] { color: #992f39 !important; }
+
+.sigd-app-redesign .sigd-app-content [class*="border-slate-"],
+.sigd-app-redesign .sigd-app-content [class*="border-gray-"] {
+  border-color: #dce6f2 !important;
+}
+
+.sigd-app-redesign .sigd-app-content input:not([type="checkbox"]):not([type="radio"]),
+.sigd-app-redesign .sigd-app-content select,
+.sigd-app-redesign .sigd-app-content textarea {
+  border-color: #c8d7e8 !important;
+  color: #17345f !important;
+  background-color: #fff !important;
+  box-shadow: inset 0 1px 2px rgba(23, 52, 95, 0.025);
+}
+
+.sigd-app-redesign .sigd-app-content input::placeholder,
+.sigd-app-redesign .sigd-app-content textarea::placeholder {
+  color: #8a9bb1 !important;
+}
+
+.sigd-app-redesign .sigd-app-content input:focus,
+.sigd-app-redesign .sigd-app-content select:focus,
+.sigd-app-redesign .sigd-app-content textarea:focus {
+  border-color: #27aeb7 !important;
+  box-shadow: 0 0 0 3px rgba(8, 185, 174, 0.13) !important;
+}
+
+.sigd-app-redesign .sigd-app-content select option {
+  color: #17345f;
+  background: #fff;
+}
+
+.sigd-app-redesign .sigd-app-content table {
+  border-color: var(--portal-border) !important;
+  color: #294768;
+  background: #fff;
+}
+
+.sigd-app-redesign .sigd-app-content thead,
+.sigd-app-redesign .sigd-app-content thead[class*="bg-"] {
+  color: #274b78 !important;
+  background: #eef5fc !important;
+}
+
+.sigd-app-redesign .sigd-app-content tbody tr {
+  border-color: #e7edf5 !important;
+}
+
+.sigd-app-redesign .sigd-app-content tbody tr:hover {
+  background: #f6faff !important;
+}
+
+.sigd-app-redesign .sigd-app-content button[class~="bg-blue-700"],
+.sigd-app-redesign .sigd-app-content button[class~="bg-blue-600"],
+.sigd-app-redesign .sigd-app-content a[class~="bg-blue-700"],
+.sigd-app-redesign .sigd-app-content a[class~="bg-blue-600"] {
+  border-color: #0aaea4 !important;
+  color: #073b62 !important;
+  background: linear-gradient(105deg, #42e0cc, #08b9ae) !important;
+  box-shadow: 0 5px 14px rgba(8, 185, 174, 0.14);
+}
+
+.sigd-app-redesign .sigd-app-content [role="tab"][aria-selected="true"] {
+  border-color: #0aaea4 !important;
+  color: #073b62 !important;
+  background: #c9f8f0 !important;
+}
+
+.sigd-app-redesign .sigd-app-content [role="dialog"] {
+  border-color: var(--portal-border);
+  color: var(--portal-ink);
+  background: #fff !important;
+  box-shadow: 0 24px 70px rgba(16, 47, 104, 0.2);
+}
+
+.sigd-app-redesign .sigd-app-content nav[aria-label="Navegación lateral de administración"] {
+  border-color: var(--portal-border) !important;
+  color: var(--portal-ink);
+  background: #fff !important;
+  box-shadow: 4px 0 18px rgba(23, 52, 95, 0.04);
+}
+
+.sigd-app-redesign .sigd-app-footer {
+  border-top: 1px solid #dce6f2;
+  color: #6f8199;
+  background: #fff;
+  backdrop-filter: none;
+}
+
+.sigd-app-redesign .sigd-app-footer > div {
+  width: min(1480px, calc(100% - 48px));
+}
+
+/* Inicio basado en el boceto aprobado: campus, acciones y tres servicios clave. */
+.sigd-app-redesign .sigd-home-page--portal {
+  width: min(1320px, calc(100% - 48px));
+  padding: 26px 0 68px;
+}
+
+.sigd-app-redesign .sigd-home-hero--portal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.sigd-app-redesign .sigd-home-copy--portal {
+  width: min(960px, 100%);
+  text-align: center;
+}
+
+.sigd-app-redesign .sigd-home-copy--portal .sigd-home-eyebrow-pill {
+  border-color: #c7d9ed;
+  color: #24578e;
+  background: #eff6fd;
+  letter-spacing: 0.1em;
+}
+
+.sigd-app-redesign .sigd-home-copy--portal .sigd-home-eyebrow-dot {
+  background: #0ab2a4;
+  animation: none;
+}
+
+.sigd-app-redesign .sigd-home-copy--portal h1 {
+  margin: 14px auto 0;
+  color: #123b78;
+  font-size: clamp(2.1rem, 4vw, 3.55rem);
+  font-weight: 820;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.sigd-home-gold-rule {
+  display: block;
+  width: 58px;
+  height: 4px;
+  margin: 16px auto 0;
+  border-radius: 99px;
+  background: var(--portal-gold);
+}
+
+.sigd-app-redesign .sigd-home-copy--portal p {
+  max-width: 760px;
+  margin: 12px auto 0;
+  color: #536a87;
+  font-size: clamp(0.94rem, 1.45vw, 1.08rem);
+  line-height: 1.65;
+}
+
+.sigd-home-campus-frame {
+  position: relative;
+  width: 100%;
+  height: clamp(160px, 16vw, 235px);
+  margin: 2px 0 0;
+  overflow: hidden;
+  border: 1px solid #d7e3f0;
+  border-radius: 20px;
+  background: #eaf2fb;
+  box-shadow: 0 14px 32px rgba(16, 47, 104, 0.11);
+}
+
+.sigd-home-campus-frame::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  content: "";
+  background: linear-gradient(90deg, #0b4fa3 0 18%, #0bb8ae 72%, #d5a12b);
+}
+
+.sigd-home-campus-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 52%;
+}
+
+.sigd-app-redesign .sigd-home-cta-row--portal {
+  justify-content: center;
+  margin-top: 0;
+}
+
+.sigd-app-redesign .sigd-home-btn-primary {
+  min-height: 48px;
+  border: 1px solid #0aaea4;
+  border-radius: 12px;
+  color: #073b62;
+  background: linear-gradient(105deg, #42e0cc, #08b9ae);
+  box-shadow: 0 6px 15px rgba(8, 185, 174, 0.15);
+}
+
+.sigd-app-redesign .sigd-home-btn-secondary {
+  min-height: 48px;
+  border: 1px solid #b8cbe1;
+  border-radius: 12px;
+  color: #17477f;
+  background: #fff;
+  backdrop-filter: none;
+}
+
+.sigd-app-redesign .sigd-home-btn-primary:hover,
+.sigd-app-redesign .sigd-home-btn-secondary:hover {
+  transform: translateY(-1px);
+  filter: none;
+  border-color: #0aaea4;
+  background: #eafaf7;
+  box-shadow: 0 8px 18px rgba(16, 47, 104, 0.1);
+}
+
+.sigd-app-redesign .sigd-home-btn-primary:hover {
+  background: linear-gradient(105deg, #6ce8d8, #22cbbd);
+}
+
+.sigd-app-redesign .sigd-home-btn-primary:focus-visible,
+.sigd-app-redesign .sigd-home-btn-secondary:focus-visible {
+  outline-color: #1688a0;
+}
+
+.sigd-app-redesign .sigd-home-services {
+  margin-top: 32px;
+}
+
+.sigd-app-redesign .sigd-section-heading {
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.sigd-app-redesign .sigd-section-kicker {
+  color: #1670a8;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.sigd-app-redesign .sigd-section-heading h2 {
+  margin: 5px 0 0;
+  color: #143c76;
+  font-size: clamp(1.5rem, 2.3vw, 2rem);
+  letter-spacing: -0.035em;
+}
+
+.sigd-app-redesign .sigd-section-heading > p {
+  color: #647a94;
+}
+
+.sigd-app-redesign .sigd-module-card--modern {
+  min-height: 220px;
+  border: 1px solid #dce6f2;
+  border-radius: 17px;
+  color: #17345f;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(23, 52, 95, 0.06);
+  backdrop-filter: none;
+}
+
+.sigd-app-redesign .sigd-module-card--modern::before {
+  height: 3px;
+  background: linear-gradient(90deg, #0c4d9e, #13c4b7, #d5a12b);
+}
+
+.sigd-app-redesign .sigd-module-card--modern:hover {
+  transform: translateY(-3px);
+  border-color: #a9c6e3;
+  box-shadow: 0 12px 28px rgba(16, 47, 104, 0.12);
+}
+
+.sigd-app-redesign .sigd-module-card--modern.is-primary {
+  border-color: #aadad7;
+  background: #f6fffd;
+  box-shadow: 0 6px 20px rgba(8, 185, 174, 0.08);
+}
+
+.sigd-app-redesign .sigd-module-card--modern .sigd-module-icon {
+  border: 1px solid #cfe1f2;
+  border-radius: 12px;
+  color: #1455a4;
+  background: #edf5fd;
+}
+
+.sigd-app-redesign .sigd-module-card--modern .sigd-module-code {
+  color: #187a9e;
+}
+
+.sigd-app-redesign .sigd-module-card--modern h3 {
+  color: #163a70;
+}
+
+.sigd-app-redesign .sigd-module-card--modern p {
+  color: #596f8a;
+}
+
+.sigd-app-redesign .sigd-module-card--modern .sigd-module-action {
+  color: #1656a2;
+}
+
+.sigd-app-redesign .sigd-home-other-modules {
+  padding-top: 8px;
+}
+
+/* Portal público: consulta, catálogo TUPA y seguimiento de expedientes. */
+.sigd-app-redesign .sigd-public-page {
+  color: var(--portal-ink);
+  background: #f5f8fc;
+}
+
+.sigd-app-redesign .sigd-public-banner,
+.sigd-app-redesign .sigd-tracker-hero,
+.sigd-app-redesign .sigd-tracker-panel,
+.sigd-app-redesign .sigd-public-cta {
+  border-color: #d8e4f1;
+  color: var(--portal-ink);
+  background: #fff;
+  box-shadow: 0 9px 26px rgba(16, 47, 104, 0.075);
+  backdrop-filter: none;
+}
+
+.sigd-app-redesign .sigd-public-banner::before,
+.sigd-app-redesign .sigd-tracker-hero::before {
+  background: linear-gradient(90deg, #1455a4, #08b9ae 75%, #d5a12b);
+  animation: none;
+}
+
+.sigd-app-redesign .sigd-public-banner h1,
+.sigd-app-redesign .sigd-tracker-title,
+.sigd-app-redesign .sigd-public-cta-copy h2,
+.sigd-app-redesign .sigd-public-tupa-head h2 {
+  color: #153c76;
+}
+
+.sigd-app-redesign .sigd-public-banner-desc,
+.sigd-app-redesign .sigd-tracker-subtitle,
+.sigd-app-redesign .sigd-public-entity,
+.sigd-app-redesign .sigd-public-cta-copy p,
+.sigd-app-redesign .sigd-public-tupa-head p {
+  color: #5a708c;
+}
+
+.sigd-app-redesign .sigd-public-kicker,
+.sigd-app-redesign .sigd-tracker-eyebrow {
+  border-color: #d5e5f4;
+  color: #1a6697;
+  background: #eff7fd;
+}
+
+.sigd-app-redesign .sigd-public-back-btn,
+.sigd-app-redesign .sigd-public-btn-secondary {
+  border-color: #bbcee2;
+  color: #17477f;
+  background: #fff;
+}
+
+.sigd-app-redesign .sigd-public-back-btn:hover,
+.sigd-app-redesign .sigd-public-btn-secondary:hover {
+  border-color: #49b8ba;
+  color: #0f477b;
+  background: #eefbf9;
+}
+
+.sigd-app-redesign .sigd-tracker-hero-halo {
+  display: none;
+}
+
+.sigd-app-redesign .sigd-tracker-radar-core {
+  border-color: #b9d6eb;
+  color: #1455a4;
+  background: linear-gradient(145deg, #eff8ff, #dceeff);
+  box-shadow: 0 6px 18px rgba(20, 85, 164, 0.12);
+}
+
+.sigd-app-redesign .sigd-tracker-input-wrap {
+  border-color: #c8d7e8;
+  background: #fff;
+  box-shadow: inset 0 1px 2px rgba(23, 52, 95, 0.04);
+}
+
+.sigd-app-redesign .sigd-tracker-input-wrap:focus-within {
+  border-color: #27aeb7;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(8, 185, 174, 0.13);
+}
+
+.sigd-app-redesign .sigd-tracker-search-icon,
+.sigd-app-redesign input.sigd-tracker-input {
+  color: #17477f !important;
+}
+
+.sigd-app-redesign .sigd-app-content input.sigd-tracker-input::placeholder {
+  color: #7187a1 !important;
+  opacity: 1;
+}
+
+.sigd-app-redesign .sigd-tracker-submit,
+.sigd-app-redesign .sigd-public-btn-primary {
+  border-color: #0aaea4;
+  color: #073b62;
+  background: linear-gradient(105deg, #42e0cc, #08b9ae);
+  box-shadow: 0 6px 16px rgba(8, 185, 174, 0.14);
+}
+
+.sigd-app-redesign .sigd-tracker-submit:hover:not(:disabled),
+.sigd-app-redesign .sigd-public-btn-primary:hover {
+  background: linear-gradient(105deg, #6ce8d8, #22cbbd);
+}
+
+.sigd-app-redesign .sigd-tracker-guide-card,
+.sigd-app-redesign .sigd-tracker-meta-card,
+.sigd-app-redesign .sigd-public-tupa-card,
+.sigd-app-redesign .sigd-tracker-doc-item {
+  border-color: #dce6f2;
+  color: #17345f;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(23, 52, 95, 0.045);
+}
+
+.sigd-app-redesign .sigd-tracker-guide-card h3,
+.sigd-app-redesign .sigd-tracker-section-title,
+.sigd-app-redesign .sigd-public-tupa-card h3,
+.sigd-app-redesign .sigd-tracker-doc-name {
+  color: #173f7b;
+}
+
+.sigd-app-redesign .sigd-tracker-guide-card p,
+.sigd-app-redesign .sigd-public-tupa-area,
+.sigd-app-redesign .sigd-tracker-meta-sub {
+  color: #5d718c;
+}
+
+.sigd-app-redesign .sigd-tracker-dossier-head,
+.sigd-app-redesign .sigd-tracker-notice,
+.sigd-app-redesign .sigd-tracker-legal {
+  border-color: #dce6f2;
+  color: #24466f;
+  background: #f1f7fd;
+}
+
+.sigd-app-redesign .sigd-tracker-status-pill {
+  border-color: #b9e5dc;
+  color: #176248;
+  background: #ecfaf5;
+}
+
+.sigd-app-redesign .sigd-tracker-step-node,
+.sigd-app-redesign .sigd-tracker-step.is-current .sigd-tracker-step-node {
+  border-color: #a8c9e9;
+  color: #1455a4;
+  background: #eff6fd;
+  box-shadow: none;
+}
+
+.sigd-app-redesign .sigd-tracker-step.is-done .sigd-tracker-step-node {
+  border-color: #0aaea4;
+  color: #fff;
+  background: #0aaea4;
+}
+
+.sigd-app-redesign .sigd-tracker-step-label,
+.sigd-app-redesign .sigd-tracker-field-label {
+  color: #526b88;
+}
+
+@media (max-width: 760px) {
+  .sigd-app-redesign .sigd-header-inner,
+  .sigd-app-redesign .sigd-app-footer > div {
+    width: min(100% - 24px, 720px);
+  }
+
+  .sigd-app-redesign .sigd-home-page--portal {
+    width: min(100% - 28px, 720px);
+    padding-top: 26px;
+  }
+
+  .sigd-home-campus-frame {
+    height: clamp(180px, 52vw, 290px);
+    border-radius: 15px;
+  }
+
+  .sigd-app-redesign .sigd-home-cta-row--portal {
+    display: grid;
+    width: min(100%, 440px);
+    grid-template-columns: 1fr;
+  }
+
+  .sigd-app-redesign .sigd-home-btn-primary,
+  .sigd-app-redesign .sigd-home-btn-secondary {
+    width: 100%;
+  }
+
+  .sigd-app-redesign .sigd-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sigd-app-redesign *,
+  .sigd-app-redesign *::before,
+  .sigd-app-redesign *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Línea visual institucional: azul sobrio, superficies claras y un solo acento dorado. */
+.sigd-app-redesign {
+  --portal-navy: #103a70;
+  --portal-blue: #145ca8;
+  --portal-turquoise: #16818a;
+  --portal-gold: #c6a052;
+  --portal-ink: #173452;
+  --portal-muted: #66788d;
+  --portal-border: #dce4ed;
+  color: var(--portal-ink);
+  background: #f4f6f9;
+}
+
+.sigd-app-redesign .sigd-app-header {
+  border-bottom: 0;
+  background: #0d4f93;
+  box-shadow: 0 2px 8px rgba(14, 49, 86, 0.14);
+}
+
+.sigd-app-redesign .sigd-header-inner {
+  min-height: 70px;
+}
+
+.sigd-app-redesign .sigd-brand,
+.sigd-app-redesign .sigd-brand-title {
+  color: #fff;
+}
+
+.sigd-app-redesign .sigd-brand-logo {
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow: none;
+}
+
+.sigd-app-redesign .sigd-brand-copy {
+  color: #dce8f5;
+}
+
+.sigd-app-redesign .sigd-brand-title small {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sigd-app-redesign .sigd-nav-link,
+.sigd-app-redesign .sigd-mobile-link {
+  color: #e6eff9;
+}
+
+.sigd-app-redesign .sigd-nav-link:hover,
+.sigd-app-redesign .sigd-nav-link:focus-visible,
+.sigd-app-redesign .sigd-nav-link.is-active,
+.sigd-app-redesign .sigd-mobile-link:hover,
+.sigd-app-redesign .sigd-mobile-link.is-active {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.sigd-app-redesign .sigd-mobile-nav {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #0d4f93;
+}
+
+.sigd-app-redesign .sigd-nav-link.is-active {
+  box-shadow: inset 0 -2px 0 #d7b261;
+}
+
+.sigd-app-redesign .sigd-access-link,
+.sigd-app-redesign .sigd-menu-toggle {
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #fff;
+  background: #126dc3;
+  box-shadow: none;
+}
+
+.sigd-app-redesign .sigd-access-link:hover,
+.sigd-app-redesign .sigd-menu-toggle:hover {
+  background: #0b5aa6;
+}
+
+.sigd-app-redesign .sigd-header-line {
+  height: 2px;
+  background: #c6a052;
+}
+
+.sigd-app-redesign .sigd-app-content main {
+  color: var(--portal-ink) !important;
+  background: #f4f6f9 !important;
+}
+
+.sigd-app-redesign .sigd-app-content [class~="bg-slate-900"],
+.sigd-app-redesign .sigd-app-content [class~="bg-slate-950"],
+.sigd-app-redesign .sigd-app-content [class~="bg-gray-950"],
+.sigd-app-redesign .sigd-app-content [class*="bg-[#06132F]"],
+.sigd-app-redesign .sigd-app-content [class*="from-slate-950"],
+.sigd-app-redesign .sigd-app-content [class*="from-blue-950"] {
+  border-color: var(--portal-border) !important;
+  color: var(--portal-ink) !important;
+  background: #fff !important;
+}
+
+.sigd-app-redesign .sigd-app-content button[class~="bg-blue-700"],
+.sigd-app-redesign .sigd-app-content button[class~="bg-blue-600"],
+.sigd-app-redesign .sigd-app-content a[class~="bg-blue-700"],
+.sigd-app-redesign .sigd-app-content a[class~="bg-blue-600"] {
+  border-color: #145ca8 !important;
+  color: #fff !important;
+  background: #145ca8 !important;
+  box-shadow: 0 3px 9px rgba(20, 92, 168, 0.14);
+}
+
+.sigd-app-redesign .sigd-app-content button[class~="bg-blue-700"]:hover,
+.sigd-app-redesign .sigd-app-content button[class~="bg-blue-600"]:hover,
+.sigd-app-redesign .sigd-app-content a[class~="bg-blue-700"]:hover,
+.sigd-app-redesign .sigd-app-content a[class~="bg-blue-600"]:hover {
+  background: #0f4e91 !important;
+}
+
+.sigd-app-redesign .sigd-app-content input:focus,
+.sigd-app-redesign .sigd-app-content select:focus,
+.sigd-app-redesign .sigd-app-content textarea:focus {
+  border-color: #4a8bc6 !important;
+  box-shadow: 0 0 0 3px rgba(20, 92, 168, 0.12) !important;
+}
+
+.sigd-app-redesign .sigd-app-content [role="tab"][aria-selected="true"] {
+  border-color: #a9c4df !important;
+  color: #103a70 !important;
+  background: #e9f1f9 !important;
+}
+
+.sigd-app-redesign .sigd-app-footer {
+  color: #687b90;
+  background: #fff;
+}
+
+.sigd-app-redesign .sigd-app-content [role="dialog"] {
+  box-shadow: 0 16px 42px rgba(16, 58, 112, 0.16);
+}
+
+/* Portada: texto, fotografía del instituto y acciones con jerarquía clara. */
+.sigd-app-redesign .sigd-home-page--portal {
+  width: min(1380px, calc(100% - 56px));
+  padding: clamp(28px, 4vw, 54px) 0 72px;
+}
+
+.sigd-app-redesign .sigd-home-hero--portal {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  align-items: center;
+  gap: 18px clamp(28px, 4vw, 60px);
+}
+
+.sigd-app-redesign .sigd-home-copy--portal {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  text-align: left;
+}
+
+.sigd-app-redesign .sigd-home-copy--portal .sigd-home-eyebrow-pill {
+  padding: 0;
+  border: 0;
+  color: #145ca8;
+  background: transparent;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+}
+
+.sigd-app-redesign .sigd-home-copy--portal h1 {
+  max-width: 620px;
+  margin: 15px 0 0;
+  color: #103a70;
+  font-size: clamp(2.15rem, 3.4vw, 3.6rem);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+
+.sigd-app-redesign .sigd-home-gold-rule {
+  width: 64px;
+  height: 3px;
+  margin: 18px 0 0;
+  background: var(--portal-gold);
+}
+
+.sigd-app-redesign .sigd-home-copy--portal p {
+  max-width: 510px;
+  margin: 18px 0 0;
+  color: #566b82;
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.sigd-app-redesign .sigd-home-campus-frame {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  height: clamp(300px, 34vw, 430px);
+  margin: 0;
+  border-color: #d7e1eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(22, 53, 86, 0.12);
+}
+
+.sigd-app-redesign .sigd-home-campus-frame::after {
+  height: 3px;
+  background: var(--portal-gold);
+}
+
+.sigd-app-redesign .sigd-home-campus-frame img {
+  object-position: center 48%;
+}
+
+.sigd-app-redesign .sigd-home-cta-row--portal {
+  grid-column: 1;
+  grid-row: 2;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.sigd-app-redesign .sigd-home-btn-primary {
+  border-color: #145ca8;
+  color: #fff;
+  background: #145ca8;
+  box-shadow: 0 4px 12px rgba(20, 92, 168, 0.16);
+}
+
+.sigd-app-redesign .sigd-home-btn-secondary {
+  border-color: #b7c8d9;
+  color: #164a7d;
+  background: #fff;
+}
+
+.sigd-app-redesign .sigd-home-btn-primary:hover,
+.sigd-app-redesign .sigd-home-btn-secondary:hover {
+  border-color: #0f4e91;
+  color: #fff;
+  background: #0f4e91;
+  box-shadow: 0 5px 14px rgba(20, 92, 168, 0.16);
+}
+
+.sigd-app-redesign .sigd-home-btn-primary:focus-visible,
+.sigd-app-redesign .sigd-home-btn-secondary:focus-visible {
+  outline-color: #4a8bc6;
+}
+
+.sigd-app-redesign .sigd-home-services {
+  margin-top: clamp(44px, 6vw, 72px);
+}
+
+.sigd-app-redesign .sigd-section-kicker {
+  color: #446b91;
+  letter-spacing: 0.08em;
+}
+
+.sigd-app-redesign .sigd-section-heading h2 {
+  color: #103a70;
+}
+
+.sigd-app-redesign .sigd-module-card--modern {
+  min-height: 210px;
+  padding: 22px;
+  border-color: #dce4ed;
+  border-radius: 12px;
+  color: #173452;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(22, 53, 86, 0.055);
+}
+
+.sigd-app-redesign .sigd-module-card--modern::before {
+  height: 2px;
+  background: #c6a052;
+}
+
+.sigd-app-redesign .sigd-module-card--modern:hover {
+  transform: translateY(-2px);
+  border-color: #a9c4df;
+  box-shadow: 0 9px 22px rgba(22, 53, 86, 0.1);
+}
+
+.sigd-app-redesign .sigd-module-card--modern.is-primary {
+  border-color: #c9d8e7;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(22, 53, 86, 0.055);
+}
+
+.sigd-app-redesign .sigd-module-card--modern .sigd-module-icon {
+  border-color: #d2dfeb;
+  border-radius: 10px;
+  color: #145ca8;
+  background: #eef4fa;
+}
+
+.sigd-app-redesign .sigd-module-card--modern .sigd-module-code {
+  color: #54708b;
+}
+
+.sigd-app-redesign .sigd-module-card--modern h3 {
+  color: #173a61;
+}
+
+.sigd-app-redesign .sigd-module-card--modern p {
+  color: #5a6c80;
+}
+
+.sigd-app-redesign .sigd-module-card--modern .sigd-module-action {
+  color: #145ca8;
+}
+
+.sigd-app-redesign .sigd-public-banner::before,
+.sigd-app-redesign .sigd-tracker-hero::before {
+  background: #c6a052;
+}
+
+.sigd-app-redesign .sigd-tracker-submit,
+.sigd-app-redesign .sigd-public-btn-primary {
+  border-color: #145ca8;
+  color: #fff;
+  background: #145ca8;
+  box-shadow: 0 4px 12px rgba(20, 92, 168, 0.14);
+}
+
+.sigd-app-redesign .sigd-tracker-submit:hover:not(:disabled),
+.sigd-app-redesign .sigd-public-btn-primary:hover {
+  background: #0f4e91;
+}
+
+/* Cargadores de entrada y cambio de módulo. */
+.sigd-splash {
+  color: #173452;
+  background: #f5f7fa;
+  transition: opacity 200ms ease;
+}
+
+.sigd-splash-card {
+  display: flex;
+  width: min(360px, calc(100% - 40px));
+  flex-direction: column;
+  align-items: center;
+  padding: 30px 28px 26px;
+  border: 1px solid #e0e7ef;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 32px rgba(22, 53, 86, 0.08);
+  text-align: center;
+}
+
+.sigd-splash-logo {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+}
+
+.sigd-splash-institution {
+  margin: 14px 0 0;
+  color: #61758a;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.sigd-splash-card h1 {
+  margin: 4px 0 0;
+  color: #103a70;
+  font-size: 1.45rem;
+  font-weight: 760;
+  letter-spacing: 0.06em;
+}
+
+.sigd-splash-description {
+  margin: 4px 0 0;
+  color: #61758a;
+  font-size: 0.82rem;
+}
+
+.sigd-splash-progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 24px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #e7edf4;
+}
+
+.sigd-splash-progress span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: #145ca8;
+  animation: sigd-progress-sweep 1.15s ease-in-out infinite;
+}
+
+@keyframes sigd-progress-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(280%); }
+}
+
+.sigd-splash-status {
+  margin: 10px 0 0;
+  color: #718195;
+  font-size: 0.75rem;
+}
+
+.sigd-route-loading {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #526a83;
+  font-size: 0.9rem;
+}
+
+.sigd-route-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #d6e1ec;
+  border-top-color: #145ca8;
+  border-radius: 50%;
+  animation: sigd-route-spin 700ms linear infinite;
+}
+
+@keyframes sigd-route-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 760px) {
+  .sigd-app-redesign .sigd-home-page--portal {
+    width: min(100% - 28px, 720px);
+  }
+
+  .sigd-app-redesign .sigd-home-hero--portal {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .sigd-app-redesign .sigd-home-copy--portal,
+  .sigd-app-redesign .sigd-home-campus-frame,
+  .sigd-app-redesign .sigd-home-cta-row--portal {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .sigd-app-redesign .sigd-home-campus-frame {
+    height: clamp(210px, 62vw, 320px);
+  }
+
+  .sigd-app-redesign .sigd-home-cta-row--portal {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sigd-splash-progress span,
+  .sigd-route-loading-spinner {
+    animation: none !important;
+  }
+}

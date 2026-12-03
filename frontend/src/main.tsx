@@ -6,6 +6,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { protegerCacheCasilla } from "./config/casillaCache";
 import "./index.css";
+import "./styles/portal-redesign.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {
