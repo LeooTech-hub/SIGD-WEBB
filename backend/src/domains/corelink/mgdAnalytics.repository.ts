@@ -23,6 +23,7 @@ import type { RangoPeriodo } from './reportes.schemas.js';
 
 /** Clave de lock consultivo para serializar los refrescos concurrentes. */
 const LOCK_REFRESCO_MGD = 827_140_051;
+const FRESCURA_MGD_MS = 60_000;
 
 /**
  * Vistas refrescadas por el endpoint administrativo. El orden importa: primero los
@@ -359,6 +360,60 @@ export class RepositorioMgdAnalytics {
     }
   }
 
+  /**
+   * Garantiza que las vistas estén actualizadas antes de servir una consulta.
+   * En serverless no hay un proceso persistente que ejecute el worker periódico,
+   * por eso las lecturas activan el refresco sólo cuando la marca de cualquiera
+   * de las vistas supera un minuto. El advisory lock bloqueante hace que una
+   * petición concurrente vuelva a comprobar las marcas después del refresco que
+   * ya está en curso, en vez de leer datos a medio actualizar.
+   *
+   * Devuelve ambas marcas como versión estable de caché. Si una vista no tiene
+   * filas, su marca es `vacio`; eso también fuerza un refresco para detectar si
+   * la fuente transaccional ya recibió datos.
+   */
+  async refrescarVistasMgdSiAntiguas(ahoraMs = Date.now()): Promise<string> {
+    const cliente = await this.pool.connect();
+    try {
+      await cliente.query('SELECT pg_advisory_lock($1)', [LOCK_REFRESCO_MGD]);
+      let marcas = await this.leerMarcasRefresco(cliente);
+      if (marcas.some((marca) => marca === null || ahoraMs - marca.getTime() >= FRESCURA_MGD_MS)) {
+        await this.ejecutarRefresco(cliente);
+        marcas = await this.leerMarcasRefresco(cliente);
+      }
+      return marcas.map((marca) => marca?.toISOString() ?? 'vacio').join(':');
+    } finally {
+      try {
+        await cliente.query('SELECT pg_advisory_unlock($1)', [LOCK_REFRESCO_MGD]);
+      } finally {
+        cliente.release();
+      }
+    }
+  }
+
+  private async leerMarcasRefresco(cliente: PoolClient): Promise<Array<Date | null>> {
+    const { rows } = await cliente.query<{
+      kpis: Date | string | null;
+      retencion: Date | string | null;
+    }>(
+      `SELECT (SELECT MAX(actualizado_en) FROM sigd_tra.mv_kpis_mgd_mensual_v2) AS kpis,
+              (SELECT MAX(actualizado_en) FROM sigd_tra.mv_tiempos_retencion_area_v2) AS retencion`,
+    );
+    const convertir = (valor: Date | string | null | undefined): Date | null => {
+      if (valor == null) return null;
+      const fecha = valor instanceof Date ? valor : new Date(valor);
+      return Number.isNaN(fecha.getTime()) ? null : fecha;
+    };
+    return [convertir(rows[0]?.kpis), convertir(rows[0]?.retencion)];
+  }
+
+  private async ejecutarRefresco(cliente: PoolClient): Promise<void> {
+    for (const vista of VISTAS_REFRESCO) {
+      // Identificador en un literal: no puede provenir de la entrada del usuario.
+      await cliente.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${vista}`);
+    }
+  }
+
   private async refrescarConCliente(cliente: PoolClient): Promise<ResultadoRefrescoMgd> {
     const inicio = Date.now();
     const { rows: bloqueado } = await cliente.query<{rok: boolean }>(
@@ -369,10 +424,7 @@ export class RepositorioMgdAnalytics {
       return { vistas: [], duracionMs: Date.now() - inicio, refrescoYaEnCurso: true };
     }
     try {
-      for (const vista of VISTAS_REFRESCO) {
-        // Identificador en un literal: no puede provenir de la entrada del usuario.
-        await cliente.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${vista}`);
-      }
+      await this.ejecutarRefresco(cliente);
     } finally {
       await cliente.query('SELECT pg_advisory_unlock($1)', [LOCK_REFRESCO_MGD]);
     }

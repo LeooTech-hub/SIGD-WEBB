@@ -522,6 +522,26 @@ describe('Servicio: agregación y degradación sin caché', () => {
     expect(resumen.totalExpedientesAtendidos).toBe(95);
   });
 
+  it('usa la marca del refresco para invalidar la caché anterior de Reportes', async () => {
+    const marca = '2026-12-03T12:00:00.000Z';
+    const claves: string[] = [];
+    let refrescos = 0;
+    const servicio = new ServicioMgdAnalytics({
+      ...repositorioFalso,
+      refrescarVistasMgdSiAntiguas: async () => { refrescos += 1; return marca; },
+    } as never, {
+      cache: {
+        get: async (clave) => { claves.push(clave); return null; },
+        set: async () => undefined,
+      },
+    });
+
+    await servicio.resumen(null);
+
+    expect(refrescos).toBe(1);
+    expect(claves[0]).toContain(marca);
+  });
+
   it('31 las tendencias devuelven los doce meses del año', async () => {
     const servicio = new ServicioMgdAnalytics(repositorioFalso as never);
     const serie = await servicio.tendencias(2026);

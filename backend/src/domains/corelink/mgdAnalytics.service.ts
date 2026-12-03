@@ -432,6 +432,11 @@ export class ServicioMgdAnalytics {
     return (this.opciones.ahora ?? Date.now)();
   }
 
+  private async versionVistas(): Promise<string> {
+    const refrescar = this.repositorio.refrescarVistasMgdSiAntiguas;
+    return refrescar ? refrescar.call(this.repositorio) : 'sin-marca';
+  }
+
   private async deCache<T>(clave: string, calcular: () => Promise<T>): Promise<T> {
     const cache = this.opciones.cache;
     if (!cache) return calcular();
@@ -468,7 +473,8 @@ export class ServicioMgdAnalytics {
       : rango.desde === rango.hasta
         ? rango.desde
         : etiquetaRango(rango);
-    return this.deCache(CACHE_RESUMEN(filtro, unidadOrganicaId), async () => {
+    const version = await this.versionVistas();
+    return this.deCache(`${CACHE_RESUMEN(filtro, unidadOrganicaId)}:${version}`, async () => {
       const filas = await this.repositorio.obtenerContadores(filtro, unidadOrganicaId);
       const contadores = sumarContadores(...filas.map((fila) => fila.contadores));
       const base = calcularIndicadoresMgd(contadores);
@@ -496,7 +502,8 @@ export class ServicioMgdAnalytics {
     anio: number,
     unidadOrganicaId: string | null = null,
   ): Promise<PuntoTendencia[]> {
-    return this.deCache(CACHE_TENDENCIAS(anio, unidadOrganicaId), async () => {
+    const version = await this.versionVistas();
+    return this.deCache(`${CACHE_TENDENCIAS(anio, unidadOrganicaId)}:${version}`, async () => {
       const porPeriodo = new Map<string, PuntoTendencia>();
       for (const fila of await this.repositorio.obtenerTendencias(anio, unidadOrganicaId)) {
         const mes = Number(fila.periodo.slice(5, 7));
@@ -522,7 +529,8 @@ export class ServicioMgdAnalytics {
     unidadOrganicaId: string | null = null,
   ): Promise<CuelloBotellaArea[]> {
     const limiteAplicado = alinearUmboloATramo(diasLimite);
-    return this.deCache(CACHE_CUELLOS(filtro, diasLimite, unidadOrganicaId), async () => {
+    const version = await this.versionVistas();
+    return this.deCache(`${CACHE_CUELLOS(filtro, diasLimite, unidadOrganicaId)}:${version}`, async () => {
       const porArea = new Map<string, TramoAcumulado>();
       for (const tramo of await this.repositorio.obtenerRetencion(filtro, unidadOrganicaId)) {
         const id = tramo.unidadOrganicaId;
