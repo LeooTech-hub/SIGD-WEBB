@@ -137,8 +137,10 @@ const secciones = [
 
 export default function HomePage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isSessionValidated = useAuthStore((state) => state.isSessionValidated);
   const rol = useAuthStore((state) => state.usuario?.rol);
   const permisosUsuario = useAuthStore((state) => state.usuario?.permisos) ?? [];
+  const puedeFirmar = isAuthenticated && isSessionValidated && tienePermiso(permisosUsuario, "FIRMA_FIRMAR");
 
   const seccionesVisibles = secciones.filter((seccion) => {
     if (rol === "ESTUDIANTE" && ["/expedientes", "/reportes/dashboard", "/administracion"].includes(seccion.ruta)) {
@@ -195,6 +197,12 @@ export default function HomePage() {
             <ShieldCheck aria-hidden="true" size={17} />
             <span>Verificar documento</span>
           </Link>
+          {puedeFirmar && (
+            <Link to="/flujo-validez-legal/firma" className="sigd-home-btn-secondary">
+              <Fingerprint aria-hidden="true" size={17} />
+              <span>Bandeja de firma digital</span>
+            </Link>
+          )}
         </div>
       </section>
 
