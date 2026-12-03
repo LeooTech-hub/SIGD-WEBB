@@ -12,8 +12,8 @@ const EVENTOS_DIRECTOS = new Set([
 ]);
 
 const datosRutaDoc = z.object({
-  destinatario_usuario_id: z.guid(),
-  identidad: z.object({ expediente_id: z.guid(), movimiento_id: z.guid() }),
+  destinatario_usuario_id: z.string().uuid(),
+  identidad: z.object({ expediente_id: z.string().uuid(), movimiento_id: z.string().uuid() }),
   datos_especificos: z.object({
     motivo: z.string().optional(),
     resultado_resumen: z.string().optional(),
