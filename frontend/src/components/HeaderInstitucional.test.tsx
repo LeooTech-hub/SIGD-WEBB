@@ -40,4 +40,23 @@ describe("HeaderInstitucional — navegación de Tesorería", () => {
 
     expect(navigation.queryByRole("link", { name: /tesorería/i })).not.toBeInTheDocument();
   });
+
+  it("identifica al Director y oculta la entrada de Administración aunque el permiso antiguo siga en caché", () => {
+    useAuthStore.setState({
+      usuario: {
+        id: "director-test",
+        nombreCompleto: "Emiliano Tutusima Chupingahua",
+        correo: "director@suiza.edu.pe",
+        rol: "DIRECTOR",
+        permisos: ["admin:acceso", "FIRMA_FIRMAR"],
+      },
+    });
+
+    render(<MemoryRouter initialEntries={["/flujo-validez-legal/firma"]}><HeaderInstitucional /></MemoryRouter>);
+
+    const navigation = within(screen.getByRole("navigation", { name: "Navegación principal" }));
+    expect(screen.getByLabelText("Sesión activa: Emiliano Tutusima Chupingahua, perfil Director")).toBeInTheDocument();
+    expect(navigation.getByRole("link", { name: /firma digital/i })).toBeInTheDocument();
+    expect(navigation.queryByRole("link", { name: /administración/i })).not.toBeInTheDocument();
+  });
 });

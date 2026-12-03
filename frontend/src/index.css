@@ -1126,6 +1126,34 @@
   gap: 8px;
 }
 
+.sigd-session-profile {
+  display: grid;
+  max-width: 200px;
+  gap: 3px;
+  line-height: 1.15;
+}
+
+.sigd-session-profile__name {
+  overflow: hidden;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sigd-session-profile__role {
+  justify-self: start;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  border-radius: 999px;
+  padding: 2px 7px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.58rem;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+}
+
 .sigd-access-link,
 .sigd-menu-toggle {
   display: inline-flex;
@@ -1550,6 +1578,7 @@
   .sigd-brand-copy > span:last-child { display: none; }
   .sigd-nav-link { padding-inline: 8px; }
   .sigd-nav-link span { display: none; }
+  .sigd-session-profile { max-width: 140px; }
   .sigd-module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1579,6 +1608,8 @@
   .sigd-menu-toggle { display: inline-flex; }
   .sigd-access-link span { display: none; }
   .sigd-access-link { width: 40px; padding: 0; }
+  .sigd-session-profile { max-width: 112px; }
+  .sigd-session-profile__name { font-size: 0.62rem; }
 
   .sigd-mobile-nav {
     display: grid;

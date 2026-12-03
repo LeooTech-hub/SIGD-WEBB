@@ -18,6 +18,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import sigdLogo from "../assets/LOGO 3.png";
 import { useAuthStore } from "../stores/authStore";
 import { PERMISOS, tienePermiso } from "../auth/permissions";
+import { etiquetaRol } from "../auth/roleLabels";
 
 const NAVEGACION = [
   { etiqueta: "Inicio", ruta: "/", icono: Home, exacta: true },
@@ -38,12 +39,14 @@ export default function HeaderInstitucional() {
   const { pathname } = useLocation();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isSessionValidated = useAuthStore((state) => state.isSessionValidated);
-  const rol = useAuthStore((state) => state.usuario?.rol);
+  const usuario = useAuthStore((state) => state.usuario);
+  const rol = usuario?.rol;
   const logout = useAuthStore((state) => state.logout);
   const permisosUsuario = useAuthStore((state) => state.usuario?.permisos) ?? [];
   const navegacionVisible = NAVEGACION.filter((elemento) => {
     if (isAuthenticated && elemento.ruta === "/") return false;
     if (pathname === "/" && OCULTAR_EN_INICIO.has(elemento.ruta)) return false;
+    if (rol === "DIRECTOR" && elemento.ruta === "/administracion") return false;
     // El perfil estudiantil solo necesita las rutas de consulta y atención al ciudadano.
     if (rol === "ESTUDIANTE" && ["/expedientes", "/reportes/dashboard", "/administracion"].includes(elemento.ruta)) return false;
     return !("permiso" in elemento) || (isSessionValidated && tienePermiso(permisosUsuario, elemento.permiso));
@@ -75,6 +78,16 @@ export default function HeaderInstitucional() {
         </nav>
 
         <div className="sigd-header-actions">
+          {isAuthenticated && isSessionValidated && usuario && (
+            <div
+              className="sigd-session-profile"
+              aria-label={`Sesión activa: ${usuario.nombreCompleto}, perfil ${etiquetaRol(usuario.rol)}`}
+              title={`${usuario.nombreCompleto} · ${etiquetaRol(usuario.rol)}`}
+            >
+              <span className="sigd-session-profile__name">{usuario.nombreCompleto}</span>
+              <span className="sigd-session-profile__role">{etiquetaRol(usuario.rol)}</span>
+            </div>
+          )}
           {isAuthenticated ? (
             <button type="button" className="sigd-access-link" onClick={logout}>
               <LogOut aria-hidden="true" size={17} />

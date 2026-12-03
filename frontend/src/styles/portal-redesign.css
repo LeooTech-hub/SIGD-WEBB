@@ -814,6 +814,11 @@
   background: #0b5aa6;
 }
 
+.sigd-app-redesign .sigd-session-profile__name,
+.sigd-app-redesign .sigd-session-profile__role {
+  color: #fff;
+}
+
 .sigd-app-redesign .sigd-header-line {
   height: 2px;
   background: #c6a052;

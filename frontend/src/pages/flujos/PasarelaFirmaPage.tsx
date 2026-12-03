@@ -5,6 +5,7 @@ import FirmaDemoPractica from '../../components/firma/FirmaDemoPractica';
 import FirmaPeruConnectorModal from '../../components/firma/FirmaPeruConnectorModal';
 import { apiClient } from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
+import { etiquetaRol } from '../../auth/roleLabels';
 import { ApiHttpError } from '../../types/api';
 import type {
   ColaFirmaPendientes,
@@ -117,7 +118,7 @@ export default function PasarelaFirmaPage() {
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
             Cada resolución debe estar enviada a firma en el flujo del expediente. El SIGD la registra como firmada únicamente después de validar el PDF en Firma Perú.
           </p>
-          {usuario && <p className="mt-3 text-sm font-semibold text-slate-800">Sesión: {usuario.nombreCompleto}</p>}
+          {usuario && <p className="mt-3 text-sm font-semibold text-slate-800">Perfil activo: {etiquetaRol(usuario.rol)} · Firmante: {usuario.nombreCompleto}</p>}
         </div>
       </header>
 

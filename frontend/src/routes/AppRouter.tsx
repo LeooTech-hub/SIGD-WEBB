@@ -130,6 +130,7 @@ export default function AppRouter() {
         path="/administracion"
         element={
           <ProtectedRoute
+            requiredRoles={["SUPER_ADMIN", "ADMIN_PLATAFORMA"]}
             requiredModule="Administración"
             requiredAction="ver"
           />

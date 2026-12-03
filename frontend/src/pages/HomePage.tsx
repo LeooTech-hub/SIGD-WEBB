@@ -143,6 +143,7 @@ export default function HomePage() {
   const puedeFirmar = isAuthenticated && isSessionValidated && tienePermiso(permisosUsuario, "FIRMA_FIRMAR");
 
   const seccionesVisibles = secciones.filter((seccion) => {
+    if (rol === "DIRECTOR" && seccion.ruta === "/administracion") return false;
     if (rol === "ESTUDIANTE" && ["/expedientes", "/reportes/dashboard", "/administracion"].includes(seccion.ruta)) {
       return false;
     }
