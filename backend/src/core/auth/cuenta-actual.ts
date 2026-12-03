@@ -5,7 +5,7 @@ import { UnauthorizedError } from '../../shared/domain/errors/index.js';
 import { verificarSesionActiva } from './sesion-activa.js';
 
 export { rolCanonico } from './roles-activos.js';
-export type AlcanceAbac = 'AREA' | 'SUBAREAS' | 'GLOBAL';
+export type AlcanceAbac = 'PERSONAL' | 'AREA' | 'SUBAREAS' | 'GLOBAL';
 
 export async function cuentaActual(pool: Pool, req: Request) {
  const token = extraerTokenBearer(req.get('authorization'));
@@ -28,11 +28,15 @@ export async function cuentaActual(pool: Pool, req: Request) {
      LIMIT 1
   ) ap ON TRUE
   LEFT JOIN sigd_org.area a ON a.area_id = COALESCE(p.area_id, ap.area_id)
-  WHERE c.id_usuario=$1 AND c.activo`, [claims.sub]);
+  WHERE c.id_usuario=$1
+    AND c.activo
+    AND c.eliminado_en IS NULL
+    AND (c.bloqueado_hasta IS NULL OR c.bloqueado_hasta <= now())`, [claims.sub]);
  if (!rows[0]) throw new UnauthorizedError();
  const rolActivo = claims.rolActivo || claims.roles[0];
  const permisos = await pool.query<{ permiso_codigo: string; alcance?: AlcanceAbac }>(
-  `SELECT DISTINCT ps.codigo AS permiso_codigo, COALESCE(ur.alcance, 'AREA') AS alcance
+  `SELECT DISTINCT ps.codigo AS permiso_codigo,
+          COALESCE(ur.alcance, CASE WHEN r.codigo = 'CIUDADANO' THEN 'PERSONAL' ELSE 'AREA' END) AS alcance
      FROM sigd_org.usuario_rol ur
      JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id AND r.vigente
      JOIN sigd_org.rol_permiso rp ON rp.rol_id = r.rol_id
@@ -45,10 +49,19 @@ export async function cuentaActual(pool: Pool, req: Request) {
   [claims.sub, rolActivo],
  );
  if (!rolActivo) throw new UnauthorizedError({ detail: 'El perfil activo ya no está vigente.' });
- let alcance: AlcanceAbac = rolActivo === 'SUPER_ADMIN' || rolActivo === 'DIRECTOR' ? 'GLOBAL' : 'AREA';
+ let alcance: AlcanceAbac =
+  rolActivo === 'SUPER_ADMIN' ? 'GLOBAL' : rolActivo === 'ESTUDIANTE' ? 'PERSONAL' : 'AREA';
+ let alcanceInicializado = false;
  for (const fila of permisos.rows) {
+  if (!fila.alcance) continue;
+  if (!alcanceInicializado) {
+   alcance = fila.alcance;
+   alcanceInicializado = true;
+   continue;
+  }
   if (fila.alcance === 'GLOBAL') { alcance = 'GLOBAL'; break; }
   if (fila.alcance === 'SUBAREAS') alcance = 'SUBAREAS';
+  else if (fila.alcance === 'AREA' && alcance === 'PERSONAL') alcance = 'AREA';
  }
  return {
   ...rows[0],

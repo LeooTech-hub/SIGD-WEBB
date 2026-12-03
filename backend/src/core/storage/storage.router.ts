@@ -14,6 +14,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '../../shared/domain/errors/index.js';
+import { verificarAccesoExpediente } from '../../domains/docucore/docucore.security.js';
 import { generarUrlPresigned } from './s3-storage.service.js';
 
 export const PG_STORAGE_BUCKET = 'pg-storage';
@@ -139,8 +140,15 @@ export function crearRouterStorage(pool: Pool): Router {
       )
     ).rows[0];
     if (!expediente) throw new NotFoundError();
-    if (expediente.solicitante_id !== cuenta.id_persona && !cuenta.permisos.includes('EXPEDIENTE_LEER')) {
+    const esSolicitante = expediente.solicitante_id === cuenta.id_persona;
+    const puedeDescargar =
+      cuenta.permisos.includes('expediente:descargar') ||
+      cuenta.permisos.includes('EXPEDIENTE_LEER');
+    if (!esSolicitante && !puedeDescargar) {
       throw new ForbiddenError();
+    }
+    if (!esSolicitante) {
+      await verificarAccesoExpediente(pool, cuenta.id_usuario, id, cuenta.roles[0]);
     }
 
     const { rows } = await pool.query<{
@@ -175,6 +183,15 @@ export function crearRouterStorage(pool: Pool): Router {
   // Inicio de carga: S3 presigned si S3_ENDPOINT está configurado; PG chunked en entorno serverless
   router.post('/storage/presigned-url', async (req, res) => {
     const cuenta = await cuentaActual(pool, req);
+    const puedeAdjuntar =
+      cuenta.permisos.includes('expediente:adjuntar') ||
+      cuenta.permisos.includes('tramite:registrar') ||
+      cuenta.permisos.includes('EXPEDIENTE_DERIVAR') ||
+      cuenta.permisos.includes('EXPEDIENTE_RESOLVER') ||
+      cuenta.roles.includes('ESTUDIANTE');
+    if (!puedeAdjuntar) {
+      throw new ForbiddenError({ detail: 'Su perfil actual no está autorizado para adjuntar archivos.' });
+    }
     const datos = entradaSchema.parse({
       ...req.body,
       sha256Hash: req.body.sha256Hash ?? req.body.checksumSha256,
@@ -479,8 +496,8 @@ export function crearRouterStorage(pool: Pool): Router {
     const cuenta = await cuentaActual(pool, req);
     const bucket = String(req.params.bucket);
     const key = Array.isArray(req.params.key) ? req.params.key.join('/') : String(req.params.key);
-    const { rows } = await pool.query<{ autorizado: boolean; carga_id?: string | null }>(
-      `SELECT true AS autorizado, d.documento_adjunto_id::text AS carga_id
+    const { rows } = await pool.query<{ autorizado: boolean; carga_id?: string | null; expediente_id?: string | null }>(
+      `SELECT true AS autorizado, d.documento_adjunto_id::text AS carga_id, d.expediente_id::text AS expediente_id
          FROM sigd_doc.documento_adjunto d
          JOIN sigd_tra.expediente e USING(expediente_id)
         WHERE d.s3_bucket=$1 AND d.s3_key=$2
@@ -490,14 +507,24 @@ export function crearRouterStorage(pool: Pool): Router {
               (SELECT c.carga_id::text
                  FROM sigd_doc.carga_documento c
                 WHERE c.s3_bucket=$1 AND c.s3_key=$2
-                LIMIT 1) AS carga_id
+                LIMIT 1) AS carga_id,
+              NULL::text AS expediente_id
          FROM sigd_auth.notificacion_casilla n
         WHERE n.usuario_id=$3
           AND n.documento_url='s3://' || $1 || '/' || $2
         LIMIT 1`,
-      [bucket, key, cuenta.id_usuario, cuenta.id_persona, cuenta.permisos.includes('EXPEDIENTE_LEER')],
+      [
+        bucket,
+        key,
+        cuenta.id_usuario,
+        cuenta.id_persona,
+        cuenta.permisos.includes('EXPEDIENTE_LEER') || cuenta.permisos.includes('expediente:descargar'),
+      ],
     );
     if (!rows[0]) throw new NotFoundError();
+    if (rows[0].expediente_id) {
+      await verificarAccesoExpediente(pool, cuenta.id_usuario, rows[0].expediente_id, cuenta.roles[0]);
+    }
 
     const downloadUrl =
       bucket === PG_STORAGE_BUCKET && rows[0].carga_id

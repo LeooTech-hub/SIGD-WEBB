@@ -20,9 +20,12 @@ import { ApiHttpError, type InvalidParamDetail } from "../types/api";
 import type {
   AlcancePermiso,
   CrearUsuarioDTO,
+  DependenciasUsuarioEliminacion,
+  EliminarUsuarioDTO,
   EstadoUsuario,
   FiltrosUsuarios,
   PaginacionUsuarios,
+  ResultadoEliminacionUsuario,
   UpdateEstadoDTO,
   UpdateUsuarioDTO,
   Usuario,
@@ -95,7 +98,10 @@ function normalizarUsuario(valor: unknown): Usuario | null {
     : rol.id ? [{ id: rol.id, nombre: rol.nombre }] : [];
   const alcanceCrudo = toStringValue(registro.alcance).toUpperCase();
   const alcance: AlcancePermiso | undefined =
-    alcanceCrudo === "GLOBAL" || alcanceCrudo === "SUBAREAS" || alcanceCrudo === "AREA"
+    alcanceCrudo === "GLOBAL" ||
+    alcanceCrudo === "SUBAREAS" ||
+    alcanceCrudo === "AREA" ||
+    alcanceCrudo === "PERSONAL"
       ? (alcanceCrudo as AlcancePermiso)
       : undefined;
   const permisos = Array.isArray(registro.permisos)
@@ -260,6 +266,26 @@ export async function conmutarEstadoUsuario(
   return normalizado;
 }
 
+export async function obtenerDependenciasUsuario(
+  id: string,
+): Promise<DependenciasUsuarioEliminacion> {
+  const response = await apiClient.get<DependenciasUsuarioEliminacion>(
+    `${RUTA_CANONICA_USUARIOS}/${id}/dependencias`,
+  );
+  return response.data;
+}
+
+export async function eliminarUsuario(
+  id: string,
+  datos: EliminarUsuarioDTO,
+): Promise<ResultadoEliminacionUsuario> {
+  const response = await apiClient.delete<ResultadoEliminacionUsuario>(
+    `${RUTA_CANONICA_USUARIOS}/${id}`,
+    { data: datos },
+  );
+  return response.data;
+}
+
 export function useUsuariosQuery(
   filtros: FiltrosUsuarios,
 ): UseQueryResult<ResultadoUsuariosPaginado, Error> {
@@ -339,6 +365,24 @@ export function useConmutarEstadoMutation(): UseMutationResult<
       conmutarEstadoUsuario(id, { estado }),
     onSuccess: (actualizado) => {
       queryClient.setQueryData(usuariosAdminKeys.detalle(actualizado.id), actualizado);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: usuariosAdminKeys.todos });
+    },
+  });
+}
+
+export function useEliminarUsuarioMutation(): UseMutationResult<
+  ResultadoEliminacionUsuario,
+  ApiHttpError,
+  { id: string; datos: EliminarUsuarioDTO }
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, datos }) => eliminarUsuario(id, datos),
+    onSuccess: (_resultado, { id }) => {
+      queryClient.removeQueries({ queryKey: usuariosAdminKeys.detalle(id) });
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: usuariosAdminKeys.todos });

@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { Trash2 } from "lucide-react";
 
 import AdminPageHeader from "../../components/administracion/AdminPageHeader";
 import UserEditModal from "../../components/administracion/UserEditModal";
 import UserCreateModal from "../../components/administracion/UserCreateModal";
+import UserDeleteModal from "../../components/administracion/UserDeleteModal";
 import { PERMISOS, tienePermiso } from "../../auth/permissions";
 import { useAuthStore } from "../../stores/authStore";
 import { useUsuariosAdmin } from "../../hooks/useUsuariosAdmin";
 import type { ApiHttpError } from "../../types/api";
-import type { EstadoUsuario } from "../../types/usuarioAdmin";
+import type { EliminarUsuarioDTO, EstadoUsuario, Usuario } from "../../types/usuarioAdmin";
 
 function estiloEstado(estado: EstadoUsuario) {
   if (estado === "Activo") return "bg-emerald-100 text-emerald-700";
@@ -19,8 +21,10 @@ export default function UsuariosPage() {
   const [mensaje, setMensaje] = useState("");
   const [errorServidor, setErrorServidor] = useState("");
   const [creando, setCreando] = useState(false);
+  const [usuarioAEliminar, setUsuarioAEliminar] = useState<Usuario | null>(null);
   const usuarioAutenticado = useAuthStore((state) => state.usuario);
   const puedeGestionar = !usuarioAutenticado || tienePermiso(usuarioAutenticado.permisos, PERMISOS.USUARIOS_GESTIONAR);
+  const puedeEliminar = !usuarioAutenticado || tienePermiso(usuarioAutenticado.permisos, PERMISOS.USUARIOS_ELIMINAR);
 
   const {
     usuarios,
@@ -42,10 +46,12 @@ export default function UsuariosPage() {
     conmutarEstado,
     cambiarEstado,
     crearUsuario,
+    eliminarUsuario,
     isLoading,
     isFetching,
     error,
     guardarPendiente,
+    eliminarPendiente,
     catalogos,
     catalogosInstitucionales,
   } = useUsuariosAdmin();
@@ -88,6 +94,22 @@ export default function UsuariosPage() {
       setMensaje("");
       const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
       setErrorServidor(detalle || "No se pudo cambiar el bloqueo de la cuenta.");
+    }
+  }
+
+  async function confirmarEliminacion(usuarioId: string, datos: EliminarUsuarioDTO) {
+    setErrorServidor("");
+    try {
+      await eliminarUsuario(usuarioId, datos);
+      setUsuarioAEliminar(null);
+      setMensaje("La cuenta del usuario fue eliminada de forma lógica y sus accesos fueron revocados.");
+    } catch (causa) {
+      setMensaje("");
+      const detalle =
+        (causa as ApiHttpError)?.problemDetails?.detail ||
+        (causa instanceof Error ? causa.message : "");
+      setErrorServidor(detalle || "No se pudo eliminar la cuenta del usuario.");
+      throw causa;
     }
   }
 
@@ -237,18 +259,18 @@ export default function UsuariosPage() {
             </p>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1200px] text-left">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[960px] text-left">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-6 py-3">Usuario</th>
-                  <th className="px-6 py-3">DNI</th>
-                  <th className="px-6 py-3">Área</th>
-                  <th className="px-6 py-3">Cargo</th>
-                  <th className="px-6 py-3">Rol</th>
-                  <th className="px-6 py-3">Estado</th>
-                  <th className="px-6 py-3">Último acceso</th>
-                  <th className="px-6 py-3">Acciones</th>
+                  <th className="px-4 py-3">Usuario</th>
+                  <th className="px-4 py-3">DNI</th>
+                  <th className="px-4 py-3">Área</th>
+                  <th className="px-4 py-3">Cargo</th>
+                  <th className="px-4 py-3">Rol</th>
+                  <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3">Último acceso</th>
+                  <th className="min-w-[260px] px-4 py-3">Acciones</th>
                 </tr>
               </thead>
 
@@ -288,68 +310,126 @@ export default function UsuariosPage() {
                 )}
 
                 {!isLoading &&
-                  usuarios.map((usuario) => (
-                    <tr key={usuario.id} className="hover:bg-slate-50">
-                      <td className="px-6 py-4">
-                        <p className="text-sm font-semibold">{usuario.nombre}</p>
-                        <p className="text-xs text-slate-500">{usuario.correo}</p>
-                      </td>
-                      <td className="px-6 py-4 text-sm">{usuario.documento}</td>
-                      <td className="px-6 py-4">
-                        <p className="text-sm font-medium">{usuario.area}</p>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-slate-600">
-                        {usuario.cargo}
-                      </td>
-                      <td className="px-6 py-4 text-sm">
-                        <span>{usuario.roles.map((rol) => rol.nombre).join(", ") || usuario.rol}</span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${estiloEstado(
-                            usuario.estado,
-                          )}`}
-                        >
-                          {usuario.estado}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-slate-600">
-                        {usuario.ultimoAcceso}
-                      </td>
-                      <td className="px-6 py-4">
-                        {puedeGestionar ? (
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMensaje("");
-                                setErrorServidor("");
-                                setUsuarioEditando({ ...usuario });
-                              }}
-                              className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                            >
-                              Administrar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void alternarEstado(usuario.id)}
-                              disabled={guardarPendiente}
-                              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
-                              title="Conmutar estado (Activo ↔ Inactivo)"
-                            >
-                              Conmutar estado
-                            </button>
-                            <button type="button" onClick={() => void alternarBloqueo(usuario.id, usuario.estado)} disabled={guardarPendiente}
-                              className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-60">
-                              {usuario.estado === "Bloqueado" ? "Desbloquear" : "Bloquear"}
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">Solo lectura</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  usuarios.map((usuario) => {
+                    const esCuentaPropia = Boolean(
+                      usuarioAutenticado?.id && usuarioAutenticado.id === usuario.id,
+                    );
+                    const eliminandoEstaCuenta =
+                      eliminarPendiente && usuarioAEliminar?.id === usuario.id;
+
+                    return (
+                      <tr key={usuario.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3.5">
+                          <p className="text-sm font-semibold">{usuario.nombre}</p>
+                          <p className="text-xs text-slate-500">{usuario.correo}</p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+                          {usuario.documento}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <p className="text-sm font-medium">{usuario.area}</p>
+                        </td>
+                        <td className="px-4 py-3.5 text-sm text-slate-600">
+                          {usuario.cargo}
+                        </td>
+                        <td className="px-4 py-3.5 text-sm">
+                          <span>
+                            {usuario.roles.map((rol) => rol.nombre).join(", ") || usuario.rol}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${estiloEstado(
+                              usuario.estado,
+                            )}`}
+                          >
+                            {usuario.estado}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">
+                          {usuario.ultimoAcceso}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {puedeGestionar || puedeEliminar ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {puedeGestionar && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setMensaje("");
+                                      setErrorServidor("");
+                                      setUsuarioEditando({ ...usuario });
+                                    }}
+                                    className="whitespace-nowrap rounded-lg border border-blue-300 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                  >
+                                    Administrar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void alternarEstado(usuario.id)}
+                                    disabled={guardarPendiente || esCuentaPropia}
+                                    className="whitespace-nowrap rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                    title={
+                                      esCuentaPropia
+                                        ? "No puede desactivar su propia cuenta"
+                                        : "Conmutar estado (Activo ↔ Inactivo)"
+                                    }
+                                  >
+                                    Conmutar estado
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void alternarBloqueo(usuario.id, usuario.estado)
+                                    }
+                                    disabled={guardarPendiente || esCuentaPropia}
+                                    className="whitespace-nowrap rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                    title={
+                                      esCuentaPropia
+                                        ? "No puede bloquear su propia cuenta"
+                                        : usuario.estado === "Bloqueado"
+                                          ? "Desbloquear usuario"
+                                          : "Bloquear usuario"
+                                    }
+                                  >
+                                    {usuario.estado === "Bloqueado"
+                                      ? "Desbloquear"
+                                      : "Bloquear"}
+                                  </button>
+                                </>
+                              )}
+                              {puedeEliminar && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMensaje("");
+                                    setErrorServidor("");
+                                    setUsuarioAEliminar({ ...usuario });
+                                  }}
+                                  disabled={guardarPendiente || esCuentaPropia}
+                                  aria-label={`Eliminar a ${usuario.nombre}`}
+                                  title={
+                                    esCuentaPropia
+                                      ? "No puede eliminar su propia cuenta"
+                                      : "Eliminar usuario del sistema"
+                                  }
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-300 bg-red-50/70 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                  <span>
+                                    {eliminandoEstaCuenta ? "Eliminando..." : "Eliminar"}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">Solo lectura</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -420,6 +500,19 @@ export default function UsuariosPage() {
               throw error;
             }
           }}
+        />
+      )}
+      {usuarioAEliminar && (
+        <UserDeleteModal
+          key={usuarioAEliminar.id}
+          usuario={usuarioAEliminar}
+          pendiente={eliminarPendiente}
+          onClose={() => {
+            if (!eliminarPendiente) {
+              setUsuarioAEliminar(null);
+            }
+          }}
+          onConfirm={confirmarEliminacion}
         />
       )}
     </main>

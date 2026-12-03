@@ -1,6 +1,6 @@
 export type EstadoUsuario = "Activo" | "Inactivo" | "Bloqueado";
 export type TipoDocumentoIdentidad = "DNI" | "CE" | "PASAPORTE";
-export type AlcancePermiso = "AREA" | "SUBAREAS" | "GLOBAL";
+export type AlcancePermiso = "PERSONAL" | "AREA" | "SUBAREAS" | "GLOBAL";
 
 export interface OpcionCatalogo {
   id: string;
@@ -127,6 +127,39 @@ export interface CrearUsuarioDTO {
 
 export interface UpdateEstadoDTO { estado: EstadoUsuario }
 export type UsuarioDetailDTO = Usuario;
+
+export interface CandidatoReasignacion {
+  id: string;
+  nombre: string;
+  correo: string;
+  area: string | null;
+  rol: string | null;
+}
+
+export interface DependenciasUsuarioEliminacion {
+  usuarioId: string;
+  expedientesPendientes: number;
+  encargaturasActivas: number;
+  facultadesActivas: number;
+  pagosPendientes: number;
+  requiereReasignacion: boolean;
+  candidatosReasignacion: CandidatoReasignacion[];
+}
+
+export interface EliminarUsuarioDTO {
+  motivo: string;
+  reasignarAId?: string;
+}
+
+export interface ResultadoEliminacionUsuario {
+  usuarioId: string;
+  eliminado: boolean;
+  eliminadoEn: string;
+  eliminadoPor: string | null;
+  motivo: string;
+  reasignadoAId: string | null;
+  sesionesRevocadas: number;
+}
 
 export interface FiltrosUsuarios {
   busqueda: string;

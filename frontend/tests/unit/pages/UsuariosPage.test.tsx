@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UsuariosPage from "@/pages/administracion/UsuariosPage";
+import { PERMISOS } from "@/auth/permissions";
+import { useAuthStore } from "@/stores/authStore";
 import { ApiHttpError } from "@/types/api";
 import { DEBOUNCE_BUSQUEDA_MS, type Usuario } from "@/types/usuarioAdmin";
 
@@ -12,6 +14,7 @@ const get = vi.fn();
 const put = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
+const del = vi.fn();
 const AREA_ID = "11111111-1111-4111-8111-111111111111";
 const CARGO_ID = "22222222-2222-4222-8222-222222222222";
 const CARGO_2_ID = "33333333-3333-4333-8333-333333333333";
@@ -23,6 +26,7 @@ vi.mock("@/api/client", () => ({
     put: (...args: unknown[]) => put(...args),
     post: (...args: unknown[]) => post(...args),
     patch: (...args: unknown[]) => patch(...args),
+    delete: (...args: unknown[]) => del(...args),
   },
 }));
 
@@ -108,11 +112,23 @@ describe("UsuariosPage — ENT-M05-02 / T-FE-ADM-04 (filtrado y edición de usua
     put.mockResolvedValue({ data: USUARIOS[0] });
     post.mockResolvedValue({ data: USUARIOS[0] });
     patch.mockResolvedValue({ data: { ...USUARIOS[0], estado: "Inactivo" } });
+    del.mockResolvedValue({
+      data: {
+        usuarioId: USUARIOS[0].id,
+        eliminado: true,
+        eliminadoEn: "2026-12-03T20:00:00.000Z",
+        eliminadoPor: "99999999-9999-4999-8999-999999999999",
+        motivo: "Cese de funciones administrativas en unidad",
+        reasignadoAId: null,
+        sesionesRevocadas: 1,
+      },
+    });
   });
 
   afterEach(() => {
     // Se restauran los temporizadores reales aunque un caso falle, para no
     // arrastrar la falsificación de timers a los casos siguientes.
+    useAuthStore.setState({ usuario: null });
     vi.useRealTimers();
     vi.clearAllMocks();
   });
@@ -344,5 +360,102 @@ describe("UsuariosPage — ENT-M05-02 / T-FE-ADM-04 (filtrado y edición de usua
       expect(params.estado).toBe("ACTIVO");
       expect(params.pagina).toBe(1);
     });
+  });
+
+  it("renderiza los cuatro botones de acción incluyendo Eliminar y ejecuta baja lógica tras confirmación", async () => {
+    const usuario = userEvent.setup();
+    get.mockImplementation((url: string) => {
+      if (url.includes("/dependencias")) {
+        return Promise.resolve({
+          data: {
+            usuarioId: USUARIOS[0].id,
+            expedientesPendientes: 0,
+            encargaturasActivas: 0,
+            facultadesActivas: 0,
+            pagosPendientes: 0,
+            requiereReasignacion: false,
+            candidatosReasignacion: [],
+          },
+        });
+      }
+      if (url.includes("tablas-maestras")) {
+        return Promise.resolve({
+          data: {
+            catalogos: [
+              { clave: "areas", items: [{ id: AREA_ID, nombre: "Mesa de Partes" }] },
+              { clave: "cargos", items: [{ id: CARGO_ID, nombre: "Asistente Administrativo" }] },
+              { clave: "roles", items: [{ id: ROL_ID, nombre: "Operador" }] },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: { datos: USUARIOS } });
+    });
+
+    useAuthStore.setState({
+      usuario: {
+        id: USUARIOS[1].id,
+        nombreCompleto: USUARIOS[1].nombre,
+        correo: USUARIOS[1].correo,
+        rol: "SUPER_ADMIN",
+        areaId: AREA_ID,
+        permisos: [PERMISOS.USUARIOS_LEER, PERMISOS.USUARIOS_GESTIONAR, PERMISOS.USUARIOS_ELIMINAR],
+      },
+    });
+
+    montarConProvider();
+    await screen.findByText("Juan Carlos Pérez");
+
+    const filaObjetivo = screen.getByText("Juan Carlos Pérez").closest("tr") as HTMLElement;
+    const filaPropia = screen.getByText("María Fernanda López").closest("tr") as HTMLElement;
+
+    expect(within(filaObjetivo).getByRole("button", { name: "Administrar" })).toBeInTheDocument();
+    expect(within(filaObjetivo).getByRole("button", { name: "Conmutar estado" })).toBeInTheDocument();
+    expect(within(filaObjetivo).getByRole("button", { name: "Bloquear" })).toBeInTheDocument();
+    const btnEliminar = within(filaObjetivo).getByRole("button", { name: /Eliminar/i });
+    expect(btnEliminar).not.toBeDisabled();
+
+    // Auto-eliminación bloqueada visualmente en cuenta propia
+    expect(within(filaPropia).getByRole("button", { name: /Eliminar/i })).toBeDisabled();
+
+    await usuario.click(btnEliminar);
+    const dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByText("Confirmar eliminación de usuario")).toBeInTheDocument();
+
+    await usuario.type(
+      within(dialogo).getByLabelText(/Motivo de eliminación/i),
+      "Cese de contrato de personal de ventanilla",
+    );
+    await usuario.click(within(dialogo).getByRole("button", { name: /Confirmar eliminación/i }));
+
+    await waitFor(() => {
+      expect(del).toHaveBeenCalledWith(
+        `/api/v1/admin/usuarios/${USUARIOS[0].id}`,
+        { data: { motivo: "Cese de contrato de personal de ventanilla" } },
+      );
+    });
+    expect(
+      await screen.findByText(/La cuenta del usuario fue eliminada de forma lógica/i),
+    ).toBeInTheDocument();
+  });
+
+  it("oculta el botón Eliminar si el usuario no posee el permiso usuarios:eliminar", async () => {
+    useAuthStore.setState({
+      usuario: {
+        id: "99999999-9999-4999-8999-999999999999",
+        nombreCompleto: "Admin Operativo",
+        correo: "aoperativo@iestpsuiza.edu.pe",
+        rol: "DIRECTOR",
+        areaId: AREA_ID,
+        permisos: [PERMISOS.USUARIOS_LEER, PERMISOS.USUARIOS_GESTIONAR],
+      },
+    });
+
+    montarConProvider();
+    await screen.findByText("Juan Carlos Pérez");
+
+    const fila = screen.getByText("Juan Carlos Pérez").closest("tr") as HTMLElement;
+    expect(within(fila).getByRole("button", { name: "Administrar" })).toBeInTheDocument();
+    expect(within(fila).queryByRole("button", { name: /Eliminar/i })).not.toBeInTheDocument();
   });
 });

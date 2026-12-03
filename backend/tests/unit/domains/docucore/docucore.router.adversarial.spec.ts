@@ -22,6 +22,15 @@ describe('docucore.router.ts — Adversarial Route Parameter Verification', () =
         if (queryText === 'BEGIN' || queryText === 'COMMIT' || queryText === 'ROLLBACK') {
           return Promise.resolve({ rows: [], rowCount: 0 });
         }
+        if (queryText.includes('SELECT DISTINCT ps.codigo AS permiso_codigo')) {
+          return Promise.resolve({
+            rows: [
+              { permiso_codigo: 'tramite:recibir' },
+              { permiso_codigo: 'EXPEDIENTE_DERIVAR' },
+            ],
+            rowCount: 2,
+          });
+        }
         if (queryText.includes('SELECT DISTINCT r.codigo')) {
           return Promise.resolve({ rows: [{ codigo: 'MESA_PARTES' }], rowCount: 1 });
         }

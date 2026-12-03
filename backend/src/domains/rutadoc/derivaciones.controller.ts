@@ -19,27 +19,37 @@ const motivoTransicionSchema = z.object({
 
 function tienePermisoORol(
   actor: ActorRutaDoc | undefined,
-  permiso: string,
+  permisos: string | readonly string[],
   rolesFallback: ReadonlySet<string>,
 ): boolean {
   if (!actor) return true;
   if (actor.roles.includes('SUPER_ADMIN')) return true;
+  const lista = Array.isArray(permisos) ? permisos : [permisos];
   if (Array.isArray(actor.permisos)) {
-    return actor.permisos.includes(permiso);
+    return lista.some((permiso) => actor.permisos!.includes(permiso));
   }
   return actor.roles.some((rol) => rolesFallback.has(rol));
 }
 
 async function exigirAutorizacionOperacion(
   res: Response,
-  permiso: string,
+  permisos: string | readonly string[],
   rolesFallback: ReadonlySet<string>,
   expedienteId?: string,
   permitirPropietario = false,
 ): Promise<void> {
   const actor = res.locals.actorRutaDoc as ActorRutaDoc | undefined;
   if (!actor) return;
-  if (tienePermisoORol(actor, permiso, rolesFallback)) return;
+  const tieneRbac = tienePermisoORol(actor, permisos, rolesFallback);
+  if (tieneRbac) {
+    if (expedienteId && actor.puedeVerExpediente) {
+      const puedeVer = await actor.puedeVerExpediente(expedienteId);
+      if (!puedeVer) {
+        throw new ForbiddenError({ detail: 'El expediente está fuera de su alcance organizacional autorizado.' });
+      }
+    }
+    return;
+  }
   if (permitirPropietario && expedienteId && actor.puedeVerExpediente) {
     const puedeVer = await actor.puedeVerExpediente(expedienteId);
     if (puedeVer) return;
@@ -54,7 +64,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
     evento: EventoRutaDoc,
     estado: string,
     tipoEvento: string,
-    permiso: string,
+    permiso: string | readonly string[],
     roles: ReadonlySet<string>,
     exigirArea: boolean,
     alRegistrar?: (cliente: import('pg').PoolClient, expedienteId: string) => Promise<void>,
@@ -89,19 +99,19 @@ export function crearRouterDerivaciones(pool: Pool): Router {
 
   router.post('/:id/iniciar-calificacion', crearHandlerTransicion(
     'INICIAR_CALIFICACION', 'EN_CALIFICACION', 'ExpedienteCalificacionIniciada',
-    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+    ['expediente:evaluar', 'EXPEDIENTE_RESOLVER'], ROLES_RESOLVER, true,
   ));
   router.post('/:id/iniciar-revision', crearHandlerTransicion(
     'INICIAR_REVISION', 'EN_REVISION', 'ExpedienteRevisionIniciada',
-    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+    ['expediente:evaluar', 'EXPEDIENTE_RESOLVER'], ROLES_RESOLVER, true,
   ));
   router.post('/:id/recibir-derivacion', crearHandlerTransicion(
     'RECEPCION', 'EN_REVISION', 'ExpedienteDerivacionRecibida',
-    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+    ['expediente:recibir', 'expediente:evaluar', 'EXPEDIENTE_RESOLVER'], ROLES_RESOLVER, true,
   ));
   router.post('/:id/enviar-a-firma', crearHandlerTransicion(
     'ENVIAR_A_FIRMA', 'EN_FIRMA', 'ExpedienteEnviadoAFirma',
-    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+    ['EXPEDIENTE_RESOLVER', 'expediente:evaluar'], ROLES_RESOLVER, true,
     async (cliente, expedienteId) => {
       const borrador = await cliente.query<{ resolucion_id: string }>(
         `SELECT r.resolucion_id
@@ -152,7 +162,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   const handlerDerivar = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_DERIVAR', ROLES_DERIVAR);
+      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_DERIVAR', ROLES_DERIVAR, expedienteId);
       // 1. Validación del contrato de entrada mediante Zod
       const datos = DerivarExpedienteSchema.parse(req.body);
 
@@ -194,7 +204,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   router.post('/:id/atender', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'FIRMA_FIRMAR', ROLES_FIRMAR);
+      await exigirAutorizacionOperacion(res, 'FIRMA_FIRMAR', ROLES_FIRMAR, expedienteId);
       const datos = AtenderExpedienteSchema.parse(req.body);
       const cliente = await pool.connect();
       try {
@@ -236,7 +246,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   router.post('/:id/archivar', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_RESOLVER', ROLES_RESOLVER);
+      await exigirAutorizacionOperacion(res, ['expediente:archivar', 'EXPEDIENTE_RESOLVER'], ROLES_RESOLVER, expedienteId);
       const datos = ArchivarExpedienteSchema.parse(req.body);
       const cliente = await pool.connect();
       try {
@@ -264,7 +274,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   const handlerAcumular = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedientePrincipalId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_DERIVAR', ROLES_DERIVAR);
+      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_DERIVAR', ROLES_DERIVAR, expedientePrincipalId);
       const accesorioId = req.body.expedienteAccesorioId || (Array.isArray(req.body.conexos) && req.body.conexos[0]?.id) || req.body.accesorioId;
       const actoResolutivo = req.body.actoResolutivo || req.body.motivo || 'Acumulación de expedientes conexos conforme al Art. 160 LPAG';
 
@@ -314,7 +324,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   const handlerObservar = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_DERIVAR', ROLES_DERIVAR);
+      await exigirAutorizacionOperacion(res, ['expediente:observar', 'EXPEDIENTE_DERIVAR'], ROLES_DERIVAR, expedienteId);
       const motivo = req.body.motivo || req.body.observacion || 'Expediente observado por requisitos pendientes';
 
       const cliente = await pool.connect();
@@ -351,7 +361,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   const handlerSubsanar = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_DERIVAR', ROLES_DERIVAR, expedienteId, true);
+      await exigirAutorizacionOperacion(res, ['expediente:subsanar', 'EXPEDIENTE_DERIVAR'], ROLES_DERIVAR, expedienteId, true);
       const motivo = req.body.motivo || req.body.detalle || 'Subsanación de observaciones presentada por el administrado';
 
       const cliente = await pool.connect();

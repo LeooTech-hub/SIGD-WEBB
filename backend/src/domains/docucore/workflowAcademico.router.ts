@@ -169,6 +169,10 @@ export function crearRouterWorkflowAcademico(pool: Pool): Router {
 
   router.get('/', async (_req, res, next) => {
     try {
+      const cuenta = res.locals.cuenta as { roles: string[]; permisos: string[] };
+      if (!cuenta.permisos.includes('EXPEDIENTE_LEER') && !cuenta.roles.includes('SUPER_ADMIN')) {
+        throw new ForbiddenError({ message: 'No cuenta con permiso para consultar workflows académicos.' });
+      }
       const { rows } = await pool.query<{ workflow: WorkflowAcademico }>(
         'SELECT workflow FROM sigd_doc.workflow_academico ORDER BY id_tramite',
       );
@@ -178,6 +182,10 @@ export function crearRouterWorkflowAcademico(pool: Pool): Router {
 
   router.get('/:id', async (req, res, next) => {
     try {
+      const cuenta = res.locals.cuenta as { roles: string[]; permisos: string[] };
+      if (!cuenta.permisos.includes('EXPEDIENTE_LEER') && !cuenta.roles.includes('SUPER_ADMIN')) {
+        throw new ForbiddenError({ message: 'No cuenta con permiso para consultar workflows académicos.' });
+      }
       const id = Number(req.params.id);
       if (!Number.isSafeInteger(id) || id <= 0) {
         throw new ValidationError({ invalidParams: [{ name: 'id', reason: 'Debe ser un entero positivo.' }] });
@@ -194,10 +202,6 @@ export function crearRouterWorkflowAcademico(pool: Pool): Router {
     const cliente = await pool.connect();
     try {
       const cuenta = res.locals.cuenta as { roles: string[]; permisos: string[] };
-      if (!cuenta.roles.some((rol) => ['SUPER_ADMIN', 'DIRECTOR', 'DOCENTE'].includes(rol)) &&
-          !cuenta.permisos.includes('EXPEDIENTE_RESOLVER')) {
-        throw new ForbiddenError({ message: 'El rol actual no puede operar workflows académicos.' });
-      }
       const id = Number(req.params.id);
       if (!Number.isSafeInteger(id) || id <= 0) {
         throw new ValidationError({ invalidParams: [{ name: 'id', reason: 'Debe ser un entero positivo.' }] });
@@ -207,6 +211,20 @@ export function crearRouterWorkflowAcademico(pool: Pool): Router {
         throw new ValidationError({
           invalidParams: analisis.error.issues.map((issue) => ({ name: issue.path.join('.'), reason: issue.message })),
         });
+      }
+      const transicion = analisis.data.transicion;
+      const esSuperAdmin = cuenta.roles.includes('SUPER_ADMIN');
+      const autorizado = esSuperAdmin || (
+        transicion === 'firmar'
+          ? cuenta.permisos.includes('FIRMA_FIRMAR')
+          : transicion === 'observar'
+            ? cuenta.permisos.includes('expediente:observar') || cuenta.permisos.includes('EXPEDIENTE_RESOLVER')
+            : transicion === 'subsanar'
+              ? cuenta.permisos.includes('expediente:subsanar') || cuenta.permisos.includes('EXPEDIENTE_DERIVAR')
+              : cuenta.permisos.includes('EXPEDIENTE_RESOLVER') || cuenta.permisos.includes('expediente:evaluar')
+      );
+      if (!autorizado) {
+        throw new ForbiddenError({ message: 'El perfil actual no tiene permiso para ejecutar esta transición académica.' });
       }
       await cliente.query('BEGIN');
       const actualizado = aplicarTransicion(await obtenerBloqueado(cliente, id), analisis.data);

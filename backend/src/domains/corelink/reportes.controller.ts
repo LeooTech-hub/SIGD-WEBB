@@ -67,32 +67,48 @@ export function crearControladorReportes(
   servicio: ServicioMgdAnalytics,
   repositorio: RepositorioMgdAnalytics,
 ): ControladorReportes {
-  const autorizado = async (req: Request): Promise<ActorRutaDoc> => {
+  const autorizado = async (req: Request, permisoRequerido: 'REPORTE_LEER' | 'reportes:exportar' = 'REPORTE_LEER'): Promise<ActorRutaDoc> => {
     const actor = await actorProvider.obtenerActor(req);
     if (!actor) throw new UnauthorizedError();
     if (Array.isArray(actor.permisos)) {
-      if (actor.roles.includes('SUPER_ADMIN') || actor.permisos.includes('REPORTE_LEER')) {
-        return actor;
-      }
+      const tienePermiso =
+        actor.roles.includes('SUPER_ADMIN') ||
+        actor.permisos.includes(permisoRequerido) ||
+        (permisoRequerido === 'REPORTE_LEER' && actor.permisos.includes('dashboard:leer')) ||
+        (permisoRequerido === 'reportes:exportar' && actor.permisos.includes('REPORTE_LEER'));
+      if (tienePermiso) return actor;
       throw new ForbiddenError();
     }
     if (!actor.roles.some((rol) => ROLES_ANALITICA.has(rol))) throw new ForbiddenError();
     return actor;
   };
 
+  const resolverUnidadSegunAlcance = (actor: ActorRutaDoc, unidadSolicitada: string | undefined): string | null => {
+    if (actor.alcance === 'AREA') {
+      if (!actor.unidadOrganicaId) {
+        throw new ForbiddenError({ detail: 'Su perfil requiere una unidad orgánica asignada para consultar reportes.' });
+      }
+      if (unidadSolicitada && unidadSolicitada !== actor.unidadOrganicaId) {
+        throw new ForbiddenError({ detail: 'No está autorizado a consultar reportes de otra unidad orgánica.' });
+      }
+      return actor.unidadOrganicaId;
+    }
+    return unidadSolicitada ?? null;
+  };
+
   return {
     resumen: async (req, res) => {
-      await autorizado(req);
+      const actor = await autorizado(req, 'REPORTE_LEER');
       const filtros = filtrosResumenSchema.parse(req.query ?? {});
       const resumen = await servicio.resumen(
         resolverRangoPeriodo(filtros),
-        filtros.unidadOrganicaId ?? null,
+        resolverUnidadSegunAlcance(actor, filtros.unidadOrganicaId),
       );
       res.json({ ...resumen });
     },
 
     cuellosBotella: async (req, res) => {
-      await autorizado(req);
+      const actor = await autorizado(req, 'REPORTE_LEER');
       const filtros = filtrosCuellosBotellaSchema.parse(req.query ?? {});
       const nombres = await repositorio.obtenerNombresUnidades();
       res.json(
@@ -100,23 +116,23 @@ export function crearControladorReportes(
           resolverRangoPeriodo(filtros),
           filtros.diasLimite,
           nombres,
-          filtros.unidadOrganicaId ?? null,
+          resolverUnidadSegunAlcance(actor, filtros.unidadOrganicaId),
         ),
       );
     },
 
     tendencias: async (req, res) => {
-      await autorizado(req);
+      const actor = await autorizado(req, 'REPORTE_LEER');
       const { anio, unidadOrganicaId } = filtrosTendenciasSchema.parse(req.query ?? {});
-      res.json(await servicio.tendencias(anio ?? anioEnLima(), unidadOrganicaId ?? null));
+      res.json(await servicio.tendencias(anio ?? anioEnLima(), resolverUnidadSegunAlcance(actor, unidadOrganicaId)));
     },
 
     tiemposAtencion: async (req, res) => {
-      await autorizado(req);
+      const actor = await autorizado(req, 'REPORTE_LEER');
       const filtros = filtrosResumenSchema.parse(req.query ?? {});
       const distribucion = await servicio.distribucionRetencion(
         resolverRangoPeriodo(filtros),
-        filtros.unidadOrganicaId ?? null,
+        resolverUnidadSegunAlcance(actor, filtros.unidadOrganicaId),
       );
       const nombres = await repositorio.obtenerNombresUnidades();
       res.json(Array.from(distribucion.entries()).map(([areaId, tramos]) => ({
@@ -128,25 +144,31 @@ export function crearControladorReportes(
     },
 
     unidades: async (req, res) => {
-      await autorizado(req);
-      res.json(await repositorio.obtenerUnidadesDisponibles());
+      const actor = await autorizado(req, 'REPORTE_LEER');
+      const unidades = await repositorio.obtenerUnidadesDisponibles();
+      if (actor.alcance === 'AREA' && actor.unidadOrganicaId) {
+        res.json(unidades.filter((u) => u.id === actor.unidadOrganicaId));
+        return;
+      }
+      res.json(unidades);
     },
 
     exportarExcel: async (req, res) => {
-      await autorizado(req);
+      const actor = await autorizado(req, 'reportes:exportar');
       const filtros = filtrosExportacionSchema.parse(req.query ?? {});
+      const unidadEfectiva = resolverUnidadSegunAlcance(actor, filtros.unidadOrganicaId);
       const rango = resolverRangoPeriodo(filtros);
       const anioEfectivo = rango ? Number(rango.hasta.slice(0, 4)) : (filtros.anio ?? anioEnLima());
       const [resumen, tendencias, nombres] = await Promise.all([
-        servicio.resumen(rango, filtros.unidadOrganicaId ?? null),
-        servicio.tendencias(anioEfectivo, filtros.unidadOrganicaId ?? null),
+        servicio.resumen(rango, unidadEfectiva),
+        servicio.tendencias(anioEfectivo, unidadEfectiva),
         repositorio.obtenerNombresUnidades(),
       ]);
       const cuellos = await servicio.cuellosBotella(
         rango,
         filtros.diasLimite,
         nombres,
-        filtros.unidadOrganicaId ?? null,
+        unidadEfectiva,
       );
       const etiquetaPeriodo = rango ? etiquetaRango(rango) : String(anioEfectivo);
       const { contenido, contentType } = generarSpreadsheetMl([
@@ -184,24 +206,25 @@ export function crearControladorReportes(
     },
 
     exportarPdf: async (req, res) => {
-      await autorizado(req);
+      const actor = await autorizado(req, 'reportes:exportar');
       const filtros = filtrosExportacionSchema.parse(req.query ?? {});
+      const unidadEfectiva = resolverUnidadSegunAlcance(actor, filtros.unidadOrganicaId);
       const rango = resolverRangoPeriodo(filtros);
       const anioEfectivo = rango ? Number(rango.hasta.slice(0, 4)) : (filtros.anio ?? anioEnLima());
       const [resumen, nombres] = await Promise.all([
-        servicio.resumen(rango, filtros.unidadOrganicaId ?? null),
+        servicio.resumen(rango, unidadEfectiva),
         repositorio.obtenerNombresUnidades(),
       ]);
       const cuellos = await servicio.cuellosBotella(
         rango,
         filtros.diasLimite,
         nombres,
-        filtros.unidadOrganicaId ?? null,
+        unidadEfectiva,
       );
       const etiquetaArchivo = rango ? etiquetaRango(rango) : String(anioEfectivo);
       const etiquetaPeriodo = rango ? etiquetaRango(rango) : `Anio ${anioEfectivo}`;
-      const unidadNombre = filtros.unidadOrganicaId
-        ? (nombres.get(filtros.unidadOrganicaId)?.nombre ?? (filtros.unidadOrganicaId === 'SIN_AREA' ? 'Sin unidad asignada' : filtros.unidadOrganicaId))
+      const unidadNombre = unidadEfectiva
+        ? (nombres.get(unidadEfectiva)?.nombre ?? (unidadEfectiva === 'SIN_AREA' ? 'Sin unidad asignada' : unidadEfectiva))
         : 'Todas las unidades';
       const binario = generarPdfInforme((doc) => {
         doc.agregarTitulo('Tablero Directivo Ejecutivo - SIGD SUIZA');

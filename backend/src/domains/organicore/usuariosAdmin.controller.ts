@@ -9,6 +9,7 @@ import {
   crearUsuarioAdminSchema,
   actualizarUsuarioAdminSchema,
   usuarioIdParamSchema,
+  eliminarUsuarioAdminSchema,
 } from "./dto/usuarioAdmin.dto.js";
 
 import type {
@@ -138,9 +139,51 @@ export function crearUsuariosAdminController(
           {
             idUsuario: req.cuentaActual?.idUsuario,
             esSuperAdmin: req.cuentaActual?.roles.includes('SUPER_ADMIN') ?? false,
+            esAdminPlataforma: req.cuentaActual?.roles.includes('ADMIN_PLATAFORMA') ?? false,
+            roles: req.cuentaActual?.roles ?? [],
           },
         );
 
+      res.status(200).json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /api/v1/admin/usuarios/:id/dependencias
+   */
+  async function obtenerDependenciasUsuario(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = usuarioIdParamSchema.parse(req.params);
+      const resultado = await service.obtenerDependenciasUsuario(id);
+      res.status(200).json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /api/v1/admin/usuarios/:id
+   */
+  async function eliminarUsuario(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = usuarioIdParamSchema.parse(req.params);
+      const datos = eliminarUsuarioAdminSchema.parse(req.body);
+      const resultado = await service.eliminarUsuario(id, datos, {
+        idUsuario: req.cuentaActual?.idUsuario,
+        esSuperAdmin: req.cuentaActual?.roles.includes('SUPER_ADMIN') ?? false,
+        esAdminPlataforma: req.cuentaActual?.roles.includes('ADMIN_PLATAFORMA') ?? false,
+        roles: req.cuentaActual?.roles ?? [],
+      });
       res.status(200).json(resultado);
     } catch (error) {
       next(error);
@@ -152,6 +195,8 @@ export function crearUsuariosAdminController(
     listarUsuarios,
     crearUsuario,
     actualizarUsuario,
+    obtenerDependenciasUsuario,
+    eliminarUsuario,
   };
 }
 

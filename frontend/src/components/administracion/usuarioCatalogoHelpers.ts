@@ -10,6 +10,12 @@ export const DESCRIPCION_ALCANCE: Record<
   AlcancePermiso,
   { titulo: string; resumen: string; detalle: string }
 > = {
+  PERSONAL: {
+    titulo: "PERSONAL (Solo expedientes propios)",
+    resumen: "Limitado a los trámites presentados o atendidos por el propio usuario",
+    detalle:
+      "Solo accede a expedientes en los que es solicitante o responsable directo asignado.",
+  },
   AREA: {
     titulo: "ÁREA (Unidad orgánica asignada)",
     resumen: "Limitado exclusivamente a su propia área",
@@ -32,10 +38,15 @@ export const DESCRIPCION_ALCANCE: Record<
 
 export const ETIQUETAS_MODULO_PERMISO: Record<string, string> = {
   EXPEDIENTE: "Expedientes y Flujo Documental",
+  expediente: "Expedientes y Flujo Documental",
   tramite: "Trámites y Ventanilla",
   FIRMA: "Firma Digital",
   tesoreria: "Tesorería y Tarifario TUPA",
   REPORTE: "Reportes MGD",
+  reportes: "Reportes MGD",
+  dashboard: "Panel Principal",
+  tupa: "Procedimientos TUPA",
+  configuracion: "Configuración del Sistema",
   admin: "Acceso Administrativo",
   usuarios: "Gestión de Usuarios",
   roles: "Roles y Permisos",
@@ -47,17 +58,33 @@ export const ETIQUETAS_MODULO_PERMISO: Record<string, string> = {
 };
 
 const MODULO_PERMISO_DEFAULT: Record<string, { nombre: string; ambito: string }> = {
+  "dashboard:leer": { nombre: "Visualizar dashboard institucional", ambito: "PERSONAL" },
   EXPEDIENTE_LEER: { nombre: "Visualizar expedientes", ambito: "GLOBAL" },
+  "expediente:recibir": { nombre: "Recibir expedientes en bandeja", ambito: "AREA" },
   EXPEDIENTE_DERIVAR: { nombre: "Derivar expedientes", ambito: "AREA" },
-  EXPEDIENTE_RESOLVER: { nombre: "Evaluar y resolver procedimientos", ambito: "AREA" },
+  "expediente:evaluar": { nombre: "Evaluar técnicamente expedientes", ambito: "AREA" },
+  "expediente:observar": { nombre: "Registrar observaciones documentales", ambito: "AREA" },
+  "expediente:subsanar": { nombre: "Subsanar observaciones de expedientes", ambito: "PERSONAL" },
+  EXPEDIENTE_RESOLVER: { nombre: "Aprobar o rechazar expedientes", ambito: "AREA" },
+  "expediente:archivar": { nombre: "Archivar expedientes concluidos", ambito: "AREA" },
+  "expediente:reabrir": { nombre: "Reabrir expedientes archivados", ambito: "GLOBAL" },
+  "expediente:descargar": { nombre: "Descargar documentos adjuntos y resoluciones", ambito: "PERSONAL" },
+  "expediente:adjuntar": { nombre: "Adjuntar documentos a expedientes", ambito: "PERSONAL" },
+  "expediente:historial": { nombre: "Consultar historial documental", ambito: "PERSONAL" },
+  "expediente:seguimiento": { nombre: "Realizar seguimiento de expedientes", ambito: "PERSONAL" },
   FIRMA_FIRMAR: { nombre: "Firmar resoluciones y documentos oficiales", ambito: "GLOBAL" },
   REPORTE_LEER: { nombre: "Consultar reportes e indicadores MGD", ambito: "GLOBAL" },
+  "reportes:exportar": { nombre: "Exportar reportes institucionales", ambito: "GLOBAL" },
   ADMIN_USUARIOS: { nombre: "Administrar usuarios y roles", ambito: "GLOBAL" },
   "admin:acceso": { nombre: "Acceder al panel de administración", ambito: "GLOBAL" },
   "usuarios:leer": { nombre: "Consultar directorio de usuarios", ambito: "GLOBAL" },
   "usuarios:gestionar": { nombre: "Crear, editar y desactivar usuarios", ambito: "GLOBAL" },
+  "usuarios:eliminar": { nombre: "Eliminar lógicamente usuarios sin historial perdido", ambito: "GLOBAL" },
   "roles:leer": { nombre: "Consultar matriz de roles y permisos", ambito: "GLOBAL" },
+  "roles:gestionar": { nombre: "Gestionar roles y permisos", ambito: "GLOBAL" },
   "auditoria:leer": { nombre: "Consultar bitácora forense WORM", ambito: "GLOBAL" },
+  "configuracion:gestionar": { nombre: "Administrar configuraciones y políticas de seguridad", ambito: "GLOBAL" },
+  "tupa:gestionar": { nombre: "Gestionar procedimientos y requisitos del TUPA", ambito: "GLOBAL" },
   "organigrama:leer": { nombre: "Consultar organigrama institucional", ambito: "GLOBAL" },
   "organigrama:gestionar": { nombre: "Gestionar unidades orgánicas", ambito: "GLOBAL" },
   "maestras:leer": { nombre: "Consultar tablas maestras", ambito: "GLOBAL" },
@@ -119,6 +146,7 @@ export function obtenerAlcancesParaCargoRol(
     };
   }
   const max = rol?.alcanceMaximo ?? "GLOBAL";
+  if (max === "PERSONAL") return { permitidos: ["PERSONAL"], predeterminado: "PERSONAL" };
   if (max === "AREA") return { permitidos: ["AREA"], predeterminado: "AREA" };
   if (max === "SUBAREAS") return { permitidos: ["AREA", "SUBAREAS"], predeterminado: "AREA" };
   const permitidos: AlcancePermiso[] =

@@ -24,11 +24,14 @@ import { useAuthStore, type RolInstitucional, type UsuarioPerfil } from '../stor
 
 const NOMBRE_ROL: Record<RolInstitucional, string> = {
   SUPER_ADMIN: 'Superadministrador',
+  ADMIN_PLATAFORMA: 'Administrador de Plataforma SIGD',
   DIRECTOR: 'Director',
   DOCENTE: 'Docente',
   MESA_PARTES: 'Mesa de Partes',
+  ASISTENTE_OPERATIVO: 'Asistente Operativo',
   ESTUDIANTE: 'Estudiante',
   TESORERO: 'Tesorería',
+  CAJERO_TESORERIA: 'Cajero de Tesorería',
 };
 
 const FUNCIONES_SIGD = [
@@ -40,11 +43,14 @@ const FUNCIONES_SIGD = [
 
 const DESTINO_POR_ROL: Record<UsuarioPerfil['rol'], string> = {
   SUPER_ADMIN: '/administracion',
+  ADMIN_PLATAFORMA: '/administracion',
   DIRECTOR: '/',
   DOCENTE: '/expedientes',
   MESA_PARTES: '/tramite/ventanilla-presencial',
+  ASISTENTE_OPERATIVO: '/expedientes',
   ESTUDIANTE: '/casilla',
   TESORERO: '/tesoreria',
+  CAJERO_TESORERIA: '/tesoreria',
 };
 
 type FaseValidacion = 'idle' | 'validando' | 'verificando' | 'autorizado' | 'rechazado';

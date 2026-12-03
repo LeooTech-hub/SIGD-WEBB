@@ -26,8 +26,8 @@ export function crearRouterAdminSeguridad(pool: Pool): Router {
   });
   router.put('/politicas', autorizarPermisos(pool, PERMISOS_RBAC.ADMIN_ACCESO), async (req, res) => {
     const actor = await cuentaActual(pool, req);
-    if (!actor.roles.includes('SUPER_ADMIN')) {
-      throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede modificar las políticas de seguridad.' });
+    if (!actor.roles.includes('SUPER_ADMIN') && !actor.permisos.includes(PERMISOS_RBAC.CONFIGURACION_GESTIONAR)) {
+      throw new ForbiddenError({ message: 'No está autorizado a modificar las políticas de seguridad.' });
     }
     const usuarioId = req.cuentaActual?.idUsuario;
     if (!usuarioId) throw new UnauthorizedError({ detail: 'La identidad autenticada es requerida.' });

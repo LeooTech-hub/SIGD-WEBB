@@ -228,10 +228,13 @@ export function construirApp(
         id: cuenta.id_usuario,
         roles: cuenta.roles,
         permisos: cuenta.permisos,
+        alcance: cuenta.alcance,
+        areaPath: cuenta.area_path,
+        personaId: cuenta.id_persona,
         unidadOrganicaId: cuenta.area_id,
         puedeVerExpediente: async (expedienteId: string) => {
           try {
-            await verificarAccesoExpediente(pool, cuenta.id_usuario, expedienteId);
+            await verificarAccesoExpediente(pool, cuenta.id_usuario, expedienteId, cuenta.roles[0]);
             return true;
           } catch (error) {
             if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
@@ -510,8 +513,8 @@ export function construirApp(
     const cliente = await pool.connect();
     try {
       const actor = await cuentaActual(pool, req);
-      if (!actor.roles.includes('SUPER_ADMIN')) {
-        throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede crear roles del sistema.' });
+      if (!actor.roles.includes('SUPER_ADMIN') && !actor.permisos.includes(PERMISOS_RBAC.ROLES_GESTIONAR)) {
+        throw new ForbiddenError({ message: 'No está autorizado a crear roles del sistema.' });
       }
       const datos = z.object({
         codigo: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9_]{1,29}$/, 'Use mayúsculas, números o guion bajo (2-30 caracteres).'),
@@ -565,8 +568,8 @@ export function construirApp(
     const cliente = await pool.connect();
     try {
       const actor = await cuentaActual(pool, req);
-      if (!actor.roles.includes('SUPER_ADMIN')) {
-        throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede editar roles del sistema.' });
+      if (!actor.roles.includes('SUPER_ADMIN') && !actor.permisos.includes(PERMISOS_RBAC.ROLES_GESTIONAR)) {
+        throw new ForbiddenError({ message: 'No está autorizado a editar roles del sistema.' });
       }
       const datos = z.object({
         nombre: z.string().trim().min(2).max(120),
@@ -606,8 +609,8 @@ export function construirApp(
     const cliente = await pool.connect();
     try {
       const actor = await cuentaActual(pool, req);
-      if (!actor.roles.includes('SUPER_ADMIN')) {
-        throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede cambiar la vigencia de roles.' });
+      if (!actor.roles.includes('SUPER_ADMIN') && !actor.permisos.includes(PERMISOS_RBAC.ROLES_GESTIONAR)) {
+        throw new ForbiddenError({ message: 'No está autorizado a cambiar la vigencia de roles.' });
       }
       const { vigente } = z.object({ vigente: z.boolean() }).strict().parse(req.body);
       const codigo = String(req.params.codigo).trim().toUpperCase();
@@ -658,8 +661,8 @@ export function construirApp(
     const cliente = await pool.connect();
     try {
       const actor = await cuentaActual(pool, req);
-      if (!actor.roles.includes('SUPER_ADMIN')) {
-        throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede modificar permisos de roles.' });
+      if (!actor.roles.includes('SUPER_ADMIN') && !actor.permisos.includes(PERMISOS_RBAC.ROLES_GESTIONAR)) {
+        throw new ForbiddenError({ message: 'No está autorizado a modificar permisos de roles.' });
       }
       if (!Array.isArray(req.body?.permisos) ||
           req.body.permisos.some((permiso: unknown) => typeof permiso !== 'string')) {

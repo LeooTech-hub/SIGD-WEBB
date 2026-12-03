@@ -32,7 +32,7 @@ type EstadoExpediente = {
 type AccionTramitacion = {
   ruta: string;
   estadoSiguiente: string;
-  permiso: 'EXPEDIENTE_RESOLVER' | 'FIRMA_FIRMAR';
+  permisos: readonly string[];
   titulo: string;
   ayuda: string;
 };
@@ -48,7 +48,7 @@ function accionDisponible(estado: string | undefined): AccionTramitacion | null 
       return {
         ruta: 'iniciar-calificacion',
         estadoSiguiente: 'EN_CALIFICACION',
-        permiso: 'EXPEDIENTE_RESOLVER',
+        permisos: ['EXPEDIENTE_RESOLVER', 'expediente:evaluar'],
         titulo: 'Iniciar calificación',
         ayuda: 'La unidad responsable inicia la revisión formal de requisitos.',
       };
@@ -57,7 +57,7 @@ function accionDisponible(estado: string | undefined): AccionTramitacion | null 
       return {
         ruta: 'iniciar-revision',
         estadoSiguiente: 'EN_REVISION',
-        permiso: 'EXPEDIENTE_RESOLVER',
+        permisos: ['EXPEDIENTE_RESOLVER', 'expediente:evaluar'],
         titulo: 'Iniciar revisión',
         ayuda: 'Continúa el expediente a revisión por el área responsable.',
       };
@@ -65,7 +65,7 @@ function accionDisponible(estado: string | undefined): AccionTramitacion | null 
       return {
         ruta: 'recibir-derivacion',
         estadoSiguiente: 'EN_REVISION',
-        permiso: 'EXPEDIENTE_RESOLVER',
+        permisos: ['expediente:recibir', 'EXPEDIENTE_RESOLVER'],
         titulo: 'Recibir derivación',
         ayuda: 'Confirma la recepción en el área de destino para iniciar la revisión.',
       };
@@ -73,7 +73,7 @@ function accionDisponible(estado: string | undefined): AccionTramitacion | null 
       return {
         ruta: 'enviar-a-firma',
         estadoSiguiente: 'EN_FIRMA',
-        permiso: 'EXPEDIENTE_RESOLVER',
+        permisos: ['EXPEDIENTE_RESOLVER', 'EXPEDIENTE_DERIVAR'],
         titulo: 'Enviar a firma',
         ayuda: 'Envía el expediente a la etapa institucional de firma.',
       };
@@ -81,7 +81,7 @@ function accionDisponible(estado: string | undefined): AccionTramitacion | null 
       return {
         ruta: 'atender',
         estadoSiguiente: 'RESUELTO',
-        permiso: 'FIRMA_FIRMAR',
+        permisos: ['FIRMA_FIRMAR'],
         titulo: 'Registrar resolución firmada',
         ayuda: 'Solo se completa si la pasarela ya registró una resolución firmada digitalmente.',
       };
@@ -161,7 +161,7 @@ export default function SeguimientoLocalPage() {
 
   const accion = accionDisponible(detalle?.estadoActual);
   const autorizada = accion
-    ? tienePermiso(usuario?.permisos, accion.permiso)
+    ? accion.permisos.some((permiso) => tienePermiso(usuario?.permisos, permiso))
     : false;
   const puedeFirmar = tienePermiso(usuario?.permisos, 'FIRMA_FIRMAR');
 

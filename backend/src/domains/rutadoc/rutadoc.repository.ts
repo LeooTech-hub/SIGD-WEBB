@@ -1,6 +1,14 @@
 import type { Pool, PoolClient } from 'pg';
 import type { EstadoRutaDoc } from './rutadoc.fsm.js';
-import type { ContadoresRutaDoc, ExpedienteDetalle, ExpedienteResumen, FiltrosRutaDoc, PosicionCursor, UltimoMovimiento } from './rutadoc.types.js';
+import type {
+  AlcanceFiltroRutaDoc,
+  ContadoresRutaDoc,
+  ExpedienteDetalle,
+  ExpedienteResumen,
+  FiltrosRutaDoc,
+  PosicionCursor,
+  UltimoMovimiento,
+} from './rutadoc.types.js';
 
 interface FilaBandeja {
   id_expediente: string;
@@ -25,7 +33,12 @@ interface FilaDetalle extends FilaBandeja {
 }
 
 export interface RepositorioRutaDoc {
-  listar(filtros: FiltrosRutaDoc, estados: readonly EstadoRutaDoc[], posicion: PosicionCursor | null): Promise<{
+  listar(
+    filtros: FiltrosRutaDoc,
+    estados: readonly EstadoRutaDoc[],
+    posicion: PosicionCursor | null,
+    alcance?: AlcanceFiltroRutaDoc,
+  ): Promise<{
     elementos: ExpedienteResumen[];
     porEstado: Partial<Record<EstadoRutaDoc, number>>;
     porPestana?: ContadoresRutaDoc;
@@ -125,29 +138,94 @@ function mapearResumen(fila: FilaBandeja): ExpedienteResumen {
   };
 }
 
+function construirClausulaAbac(
+  alcance: AlcanceFiltroRutaDoc | undefined,
+  indiceParam: number,
+): { sql: string; valor?: string } {
+  if (!alcance || alcance.tipo === 'GLOBAL') return { sql: '' };
+  const areaEfectivaSql = `COALESCE(
+    CASE WHEN ultimo.area_actual_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN ultimo.area_actual_id ELSE NULL END,
+    e.area_destino_id::text
+  )`;
+  if (alcance.tipo === 'AREA') {
+    return {
+      sql: ` AND ${areaEfectivaSql} = $${indiceParam}::text`,
+      valor: alcance.areaId,
+    };
+  }
+  if (alcance.tipo === 'SUBAREAS') {
+    return {
+      sql: ` AND EXISTS (SELECT 1 FROM sigd_org.area a_exp WHERE a_exp.area_id::text = ${areaEfectivaSql} AND a_exp.path <@ $${indiceParam}::ltree)`,
+      valor: alcance.areaPath,
+    };
+  }
+  if (alcance.tipo === 'PERSONAL') {
+    return {
+      sql: ` AND e.solicitante_id = $${indiceParam}::uuid`,
+      valor: alcance.personaId,
+    };
+  }
+  return { sql: ' AND FALSE' };
+}
+
 export class RepositorioPostgresRutaDoc implements RepositorioRutaDoc {
   constructor(private readonly pool: Pool) {}
 
-  async listar(filtros: FiltrosRutaDoc, estados: readonly EstadoRutaDoc[], posicion: PosicionCursor | null) {
+  async listar(
+    filtros: FiltrosRutaDoc,
+    estados: readonly EstadoRutaDoc[],
+    posicion: PosicionCursor | null,
+    alcance?: AlcanceFiltroRutaDoc,
+  ) {
     const comunes = [filtros.terminoBusqueda ?? null, filtros.areaId ?? null,
       filtros.fechaDesde ?? null, filtros.fechaHasta ?? null];
-    const parametros = [...comunes, [...estados], posicion?.fechaRadicacion ?? null,
-      posicion?.idExpediente ?? null, filtros.limite + 1];
+    const esGlobal = !alcance || alcance.tipo === 'GLOBAL';
     const sinFiltros = !filtros.terminoBusqueda && !filtros.areaId &&
       !filtros.fechaDesde && !filtros.fechaHasta;
-    if (sinFiltros) {
+    if (sinFiltros && esGlobal) {
+      const parametros = [...comunes, [...estados], posicion?.fechaRadicacion ?? null,
+        posicion?.idExpediente ?? null, filtros.limite + 1];
       const consulta = await this.pool.query<FilaBandejaConContadores>(SQL_BANDEJA_LOCAL_RUTADOC, parametros);
       const fila = consulta.rows[0];
       return { elementos: fila.elementos.map((elemento) => mapearResumen({
         ...elemento, fecha_radicacion: new Date(elemento.fecha_radicacion),
       })), porEstado: {}, porPestana: fila.contadores };
     }
+
+    const abacListado = construirClausulaAbac(alcance, 9);
+    const sqlListar = abacListado.sql
+      ? `SELECT e.expediente_id::text AS id_expediente, e.codigo_expediente AS cut, t.asunto,
+                e.fecha_radicacion AS fecha_radicacion,
+                COALESCE(ultimo.estado_nuevo, 'REGISTRADO') AS estado_actual,
+                ultimo.area_actual_id
+         ${BASE} ${FILTROS}
+           ${abacListado.sql}
+           AND COALESCE(ultimo.estado_nuevo, 'REGISTRADO') = ANY($5::text[])
+           AND ($6::timestamptz IS NULL OR
+                (e.fecha_radicacion, e.expediente_id) < ($6::timestamptz, $7::uuid))
+         ORDER BY e.fecha_radicacion DESC, e.expediente_id DESC
+         LIMIT $8`
+      : SQL_LISTAR_RUTADOC;
+    const paramsListado = [
+      ...comunes,
+      [...estados],
+      posicion?.fechaRadicacion ?? null,
+      posicion?.idExpediente ?? null,
+      filtros.limite + 1,
+      ...(abacListado.valor !== undefined ? [abacListado.valor] : []),
+    ];
+
+    const abacConteo = construirClausulaAbac(alcance, 5);
+    const sqlConteosBase = filtros.terminoBusqueda ? SQL_CONTADORES_RUTADOC : SQL_CONTADORES_SIN_TERMINO_RUTADOC;
+    const sqlConteos = abacConteo.sql ? `${sqlConteosBase} ${abacConteo.sql}` : sqlConteosBase;
+    const paramsConteo = abacConteo.valor !== undefined ? [...comunes, abacConteo.valor] : comunes;
+
     const cliente = await this.pool.connect();
     try {
       await cliente.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const listado = await cliente.query<FilaBandeja>(SQL_LISTAR_RUTADOC, parametros);
-      const conteos = await cliente.query<Partial<Record<EstadoRutaDoc, number>>>(
-        filtros.terminoBusqueda ? SQL_CONTADORES_RUTADOC : SQL_CONTADORES_SIN_TERMINO_RUTADOC, comunes);
+      const listado = await cliente.query<FilaBandeja>(sqlListar, paramsListado);
+      const conteos = await cliente.query<Partial<Record<EstadoRutaDoc, number>>>(sqlConteos, paramsConteo);
       await cliente.query('COMMIT');
       return {
         elementos: listado.rows.map(mapearResumen),

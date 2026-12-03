@@ -15,10 +15,8 @@ import {
   crearVerificadorCvd,
   type GeneradorUrlDescarga,
 } from './validadorCvd.controller.js';
-import { autenticarJwt } from '../../core/auth/auth.guard.js';
+import { autenticarJwt, autorizarAlgunPermiso, PERMISOS_RBAC } from '../../core/auth/auth.guard.js';
 import {
-  requerirRolActivo,
-  ROLES_DOCUCORE,
   verificarAccesoExpediente,
   verificarDocumentoDeExpediente,
   validarIdExpediente,
@@ -35,7 +33,13 @@ export function crearRouterDocuCore(pool: Pool, cvdStorage?: GeneradorUrlDescarg
   router.post(
     '/v1/expedientes/:id/foliar-documento',
     autenticarJwt,
-    requerirRolActivo(pool, ...ROLES_DOCUCORE.FOLIAR),
+    autorizarAlgunPermiso(
+      pool,
+      PERMISOS_RBAC.EXPEDIENTE_DERIVAR,
+      PERMISOS_RBAC.EXPEDIENTE_EVALUAR,
+      PERMISOS_RBAC.EXPEDIENTE_RESOLVER,
+      PERMISOS_RBAC.TRAMITE_RECIBIR,
+    ),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const idParam = req.params.id;
@@ -56,7 +60,7 @@ export function crearRouterDocuCore(pool: Pool, cvdStorage?: GeneradorUrlDescarg
         if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
 
         // SEC-02: el rol vigente y el acceso al expediente se validan antes de foliar.
-        await verificarAccesoExpediente(pool, usuarioId, expedienteId);
+        await verificarAccesoExpediente(pool, usuarioId, expedienteId, req.cuentaActual?.roles[0]);
         await verificarDocumentoDeExpediente(pool, datos.documento_id, expedienteId);
 
         const cliente = await pool.connect();

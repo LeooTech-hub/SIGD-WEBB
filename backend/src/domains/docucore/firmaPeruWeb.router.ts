@@ -370,7 +370,7 @@ async function extraerDniFirmante(
   if (!facultad.puedeFirmar || (!facultad.facultadGlobal && !facultad.tiposAutorizados.includes(tipoResolucion))) {
     throw new ForbiddenError({ detail: facultad.motivo ?? 'No tiene facultad vigente para firmar esta resolución.' });
   }
-  await verificarAccesoExpediente(pool, idUsuario, expedienteId);
+  await verificarAccesoExpediente(pool, idUsuario, expedienteId, roles[0]);
 }
 
 export function crearRouterFirmaPeru(pool: Pool, sesiones: FirmaPeruSessionStore): Router {
@@ -378,8 +378,13 @@ export function crearRouterFirmaPeru(pool: Pool, sesiones: FirmaPeruSessionStore
   const rolesFirma = async (req: Request, _res: Response, next: NextFunction) => {
     try {
       const cuenta = await cuentaActual(pool, req);
-      if (!cuenta.roles.some((rol: string) => (ROLES_FIRMA as readonly string[]).includes(rol))) {
-        throw new ForbiddenError({ detail: 'Active el perfil Director autorizado para firmar resoluciones.' });
+      const tieneRolPermitido = cuenta.roles.some((rol: string) => (ROLES_FIRMA as readonly string[]).includes(rol));
+      const tienePermiso = cuenta.permisos.includes('FIRMA_FIRMAR');
+      if (!tieneRolPermitido && !tienePermiso) {
+        const facultad = await verificarFacultadFirma(pool, cuenta.id_usuario, cuenta.roles);
+        if (!facultad.puedeFirmar) {
+          throw new ForbiddenError({ detail: 'Active un perfil autorizado o encargatura vigente para firmar resoluciones.' });
+        }
       }
       next();
     } catch (error) {

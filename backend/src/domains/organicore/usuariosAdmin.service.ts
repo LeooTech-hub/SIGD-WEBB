@@ -1,13 +1,16 @@
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
 
 import { registrarMutacion } from '../../audit/bitacora-auditoria.repository.js';
+import { aplicarContextoRls } from '../../core/auth/rls-context.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
 import { Argon2Service } from '../identicore/argon2.service.js';
-import type {
-  ActualizarUsuarioAdminDTO,
-  AlcancePermiso,
-  CrearUsuarioAdminDTO,
-  ListarUsuariosQuery,
+import {
+  eliminarUsuarioAdminSchema,
+  type ActualizarUsuarioAdminDTO,
+  type AlcancePermiso,
+  type CrearUsuarioAdminDTO,
+  type EliminarUsuarioAdminDTO,
+  type ListarUsuariosQuery,
 } from './dto/usuarioAdmin.dto.js';
 
 export interface ReferenciaCatalogo { id: string; nombre: string }
@@ -39,6 +42,34 @@ export interface ResultadoUsuariosPaginado {
 export interface ActorAdminUsuarios {
   idUsuario?: string;
   esSuperAdmin?: boolean;
+  esAdminPlataforma?: boolean;
+  roles?: string[];
+}
+
+export interface DependenciasUsuarioEliminacion {
+  usuarioId: string;
+  expedientesPendientes: number;
+  encargaturasActivas: number;
+  facultadesActivas: number;
+  pagosPendientes: number;
+  requiereReasignacion: boolean;
+  candidatosReasignacion: Array<{
+    id: string;
+    nombre: string;
+    correo: string;
+    area: string | null;
+    rol: string | null;
+  }>;
+}
+
+export interface ResultadoEliminacionUsuario {
+  usuarioId: string;
+  eliminado: boolean;
+  eliminadoEn: string;
+  eliminadoPor: string | null;
+  motivo: string;
+  reasignadoAId: string | null;
+  sesionesRevocadas: number;
 }
 
 export interface CatalogosInstitucionalesResponse {
@@ -141,7 +172,10 @@ function traducirDuplicado(error: unknown): ConflictError {
 }
 
 async function obtenerUsuario(db: Consultable, usuarioId: string): Promise<UsuarioDirectorio> {
-  const resultado = await db.query<UsuarioDirectorio>(`${PROYECCION_USUARIO} WHERE cu.id_usuario = $1`, [usuarioId]);
+  const resultado = await db.query<UsuarioDirectorio>(
+    `${PROYECCION_USUARIO} WHERE cu.id_usuario = $1 AND cu.eliminado_en IS NULL`,
+    [usuarioId],
+  );
   const usuario = resultado.rows[0];
   if (!usuario) throw new NotFoundError({ message: 'El usuario indicado no existe.' });
   return usuario;
@@ -204,6 +238,7 @@ async function asegurarOtroSuperAdminActivo(cliente: PoolClient, usuarioId: stri
         AND r.vigente = TRUE
         AND ur.id_usuario <> $1
         AND cu.activo = TRUE
+        AND cu.eliminado_en IS NULL
         AND (cu.bloqueado_hasta IS NULL OR cu.bloqueado_hasta <= now())
         AND ur.vigente_desde <= now()
         AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())`,
@@ -328,7 +363,7 @@ async function validarCompatibilidadCargoRolYAlcance(
     [rolIds],
   );
 
-  const ordenAlcance: Record<AlcancePermiso, number> = { AREA: 1, SUBAREAS: 2, GLOBAL: 3 };
+  const ordenAlcance: Record<AlcancePermiso, number> = { PERSONAL: 0, AREA: 1, SUBAREAS: 2, GLOBAL: 3 };
   for (const r of rolesMeta) {
     if (ordenAlcance[alcanceResuelto] > ordenAlcance[r.alcance_maximo]) {
       throw new ValidationError({
@@ -474,7 +509,7 @@ export function crearUsuariosAdminService(pool: Pool) {
   }
 
   async function listarUsuarios(filtros: ListarUsuariosQuery): Promise<ResultadoUsuariosPaginado> {
-    const condiciones: string[] = [];
+    const condiciones: string[] = ['cu.eliminado_en IS NULL'];
     const parametros: unknown[] = [];
     const agregar = (valor: unknown) => { parametros.push(valor); return `$${parametros.length}`; };
     if (filtros.busqueda) {
@@ -515,6 +550,13 @@ export function crearUsuariosAdminService(pool: Pool) {
       const requiereCambio = datos.requiereCambioPassword ?? false;
       const passwordHash = await Argon2Service.hash(datos.passwordInicial);
       await cliente.query('BEGIN');
+      if (actor.idUsuario) {
+        await aplicarContextoRls(cliente, {
+          idUsuario: actor.idUsuario,
+          rolActivo: actor.esSuperAdmin ? 'SUPER_ADMIN' : (actor.roles?.[0] ?? ''),
+          alcance: actor.esSuperAdmin ? 'GLOBAL' : 'AREA',
+        });
+      }
 
       const rolesSolicitados = [...new Set([...(datos.rolIds ?? []), ...(datos.rolId ? [datos.rolId] : [])])];
       if (rolesSolicitados.length > 0) {
@@ -619,17 +661,43 @@ export function crearUsuariosAdminService(pool: Pool) {
     const cliente = await pool.connect();
     try {
       await cliente.query('BEGIN');
+      if (actor.idUsuario) {
+        await aplicarContextoRls(cliente, {
+          idUsuario: actor.idUsuario,
+          rolActivo: actor.esSuperAdmin ? 'SUPER_ADMIN' : (actor.roles?.[0] ?? ''),
+          alcance: actor.esSuperAdmin ? 'GLOBAL' : 'AREA',
+        });
+      }
       const existente = await cliente.query<{
         id_usuario: string;
         id_persona: string;
         correo?: string;
         activo?: boolean;
         bloqueado_hasta?: Date | string | null;
+        eliminado_en?: Date | string | null;
       }>(
-        'SELECT id_usuario, id_persona, correo, activo, bloqueado_hasta FROM sigd_auth.cuenta_usuario WHERE id_usuario = $1 FOR UPDATE', [usuarioId],
+        'SELECT id_usuario, id_persona, correo, activo, bloqueado_hasta, eliminado_en FROM sigd_auth.cuenta_usuario WHERE id_usuario = $1 FOR UPDATE',
+        [usuarioId],
       );
       const cuenta = existente.rows[0];
       if (!cuenta) throw new NotFoundError({ message: 'El usuario indicado no existe.' });
+      if (cuenta.eliminado_en) {
+        throw new ConflictError({
+          code: 'USUARIO_ELIMINADO',
+          message: 'La cuenta del usuario ya fue eliminada de forma lógica y no admite modificaciones.',
+        });
+      }
+      if (
+        actor.idUsuario &&
+        actor.idUsuario === usuarioId &&
+        (datos.estado === 'INACTIVO' || datos.estado === 'BLOQUEADO')
+      ) {
+        throw new AppError({
+          status: 403,
+          code: 'AUTO_DESACTIVACION_PROHIBIDA',
+          message: 'No puede desactivar ni bloquear su propia cuenta activa.',
+        });
+      }
       const rolesAgregar = [...new Set([...(datos.rolesAgregar ?? []), ...(datos.rolId ? [datos.rolId] : [])])];
       const rolesQuitar = [...new Set(datos.rolesQuitar ?? [])];
       const objetivoEsSuperAdmin = await usuarioEsSuperAdminActivo(cliente, usuarioId);
@@ -683,7 +751,12 @@ export function crearUsuariosAdminService(pool: Pool) {
       if (datos.areaId !== undefined || datos.cargoId !== undefined) {
         if (!areaEfectiva || !cargoEfectivo) throw new AppError({ status: 422, code: 'ASIGNACION_INCOMPLETA', message: 'Se requieren área y cargo.' });
         await validarCompatibilidadAreaCargo(cliente, areaEfectiva, cargoEfectivo);
-        await cliente.query(`UPDATE sigd_org.asignacion_personal SET vigente_hasta = now() WHERE id_usuario = $1 AND (vigente_hasta IS NULL OR vigente_hasta > now())`, [usuarioId]);
+        await cliente.query(
+          `UPDATE sigd_org.asignacion_personal
+              SET vigente_hasta = GREATEST(now(), vigente_desde + interval '1 microsecond')
+            WHERE id_usuario = $1 AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
+          [usuarioId],
+        );
         await cliente.query('INSERT INTO sigd_org.asignacion_personal (id_usuario, area_id, cargo_id) VALUES ($1, $2, $3)', [usuarioId, areaEfectiva, cargoEfectivo]);
         await cliente.query(
           `INSERT INTO sigd_auth.perfil_usuario (id_usuario, area_id, cargo_id, telefono)
@@ -726,7 +799,13 @@ export function crearUsuariosAdminService(pool: Pool) {
       }
 
       if (rolesQuitar.length) {
-        await cliente.query(`UPDATE sigd_org.usuario_rol SET vigente_hasta = now() WHERE id_usuario = $1 AND rol_id = ANY($2::uuid[]) AND vigente_desde <= now() AND (vigente_hasta IS NULL OR vigente_hasta > now())`, [usuarioId, rolesQuitar]);
+        await cliente.query(
+          `UPDATE sigd_org.usuario_rol
+              SET vigente_hasta = GREATEST(now(), vigente_desde + interval '1 microsecond')
+            WHERE id_usuario = $1 AND rol_id = ANY($2::uuid[])
+              AND vigente_desde <= now() AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
+          [usuarioId, rolesQuitar],
+        );
       }
       if (rolesAgregar.length) {
         await cliente.query(
@@ -755,8 +834,21 @@ export function crearUsuariosAdminService(pool: Pool) {
         );
         if ((vigentes.rows[0]?.total ?? 0) < 1) throw new AppError({ status: 422, code: 'USUARIO_SIN_ROLES', message: 'El usuario debe conservar al menos un rol activo.' });
       }
-      if (datos.estado === 'INACTIVO' || datos.estado === 'BLOQUEADO') {
-        await cliente.query(`UPDATE sigd_auth.sesion_usuario SET revocado_en = now() WHERE id_usuario = $1 AND revocado_en IS NULL`, [usuarioId]);
+      const cambioPrivilegiosOAreas =
+        rolesAgregar.length > 0 ||
+        rolesQuitar.length > 0 ||
+        datos.areaId !== undefined ||
+        datos.cargoId !== undefined ||
+        datos.alcance !== undefined;
+      if (
+        datos.estado === 'INACTIVO' ||
+        datos.estado === 'BLOQUEADO' ||
+        (cambioPrivilegiosOAreas && actor.idUsuario !== usuarioId)
+      ) {
+        await cliente.query(
+          `UPDATE sigd_auth.sesion_usuario SET revocado_en = now() WHERE id_usuario = $1 AND revocado_en IS NULL`,
+          [usuarioId],
+        );
       }
       const accionAuditoria = datos.estado === 'BLOQUEADO'
         ? 'USUARIO_BLOQUEADO'
@@ -802,12 +894,374 @@ export function crearUsuariosAdminService(pool: Pool) {
     return resultado.rowCount ?? 0;
   }
 
+  async function consultarDependenciasEnDb(
+    db: Consultable,
+    usuarioId: string,
+  ): Promise<{
+    expedientesPendientes: number;
+    encargaturasActivas: number;
+    facultadesActivas: number;
+    pagosPendientes: number;
+  }> {
+    try {
+      const { rows } = await db.query<{
+        expedientes_pendientes: number;
+        encargaturas_activas: number;
+        facultades_activas: number;
+        pagos_pendientes: number;
+      }>(
+        `SELECT expedientes_pendientes, encargaturas_activas, facultades_activas, pagos_pendientes
+           FROM sigd_auth.fn_dependencias_activas_usuario($1)`,
+        [usuarioId],
+      );
+      const fila = rows[0];
+      return {
+        expedientesPendientes: Number(fila?.expedientes_pendientes ?? 0),
+        encargaturasActivas: Number(fila?.encargaturas_activas ?? 0),
+        facultadesActivas: Number(fila?.facultades_activas ?? 0),
+        pagosPendientes: Number(fila?.pagos_pendientes ?? 0),
+      };
+    } catch (error) {
+      const pgErr = error as { code?: string };
+      if (pgErr?.code === '42883') {
+        return {
+          expedientesPendientes: 0,
+          encargaturasActivas: 0,
+          facultadesActivas: 0,
+          pagosPendientes: 0,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async function obtenerDependenciasUsuario(usuarioId: string): Promise<DependenciasUsuarioEliminacion> {
+    const existe = await pool.query<{ id_usuario: string; eliminado_en: Date | string | null }>(
+      'SELECT id_usuario, eliminado_en FROM sigd_auth.cuenta_usuario WHERE id_usuario = $1',
+      [usuarioId],
+    );
+    const cuenta = existe.rows[0];
+    if (!cuenta) {
+      throw new NotFoundError({ message: 'El usuario indicado no existe.' });
+    }
+    if (cuenta.eliminado_en) {
+      throw new ConflictError({
+        code: 'USUARIO_ELIMINADO',
+        message: 'La cuenta del usuario ya fue eliminada de forma lógica.',
+      });
+    }
+
+    const deps = await consultarDependenciasEnDb(pool, usuarioId);
+    const candidatos = await pool.query<{
+      id: string;
+      nombre: string;
+      correo: string;
+      area: string | null;
+      rol: string | null;
+    }>(
+      `SELECT DISTINCT ON (cu.id_usuario)
+              cu.id_usuario AS id,
+              COALESCE(NULLIF(pn.nombre_completo, ''), pj.razon_social, cu.usuario) AS nombre,
+              cu.correo,
+              a.nombre AS area,
+              r.nombre AS rol
+         FROM sigd_auth.cuenta_usuario cu
+         JOIN sigd_auth.persona p ON p.id_persona = cu.id_persona
+         LEFT JOIN sigd_auth.persona_natural pn ON pn.id_persona = cu.id_persona
+         LEFT JOIN sigd_auth.persona_juridica pj ON pj.id_persona = cu.id_persona
+         LEFT JOIN LATERAL (
+           SELECT asignacion.area_id
+             FROM sigd_org.asignacion_personal asignacion
+            WHERE asignacion.id_usuario = cu.id_usuario
+              AND asignacion.vigente_desde <= now()
+              AND (asignacion.vigente_hasta IS NULL OR asignacion.vigente_hasta > now())
+            ORDER BY asignacion.vigente_desde DESC
+            LIMIT 1
+         ) ap ON TRUE
+         LEFT JOIN sigd_org.area a ON a.area_id = ap.area_id
+         JOIN sigd_org.usuario_rol ur
+           ON ur.id_usuario = cu.id_usuario
+          AND ur.vigente_desde <= now()
+          AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
+         JOIN sigd_org.rol_sistema r
+           ON r.rol_id = ur.rol_id
+          AND r.vigente = TRUE
+          AND COALESCE(r.es_interno, TRUE) = TRUE
+        WHERE cu.id_usuario <> $1
+          AND cu.activo = TRUE
+          AND cu.eliminado_en IS NULL
+          AND (cu.bloqueado_hasta IS NULL OR cu.bloqueado_hasta <= now())
+        ORDER BY cu.id_usuario, nombre ASC`,
+      [usuarioId],
+    );
+
+    const requiereReasignacion =
+      deps.expedientesPendientes > 0 ||
+      deps.encargaturasActivas > 0 ||
+      deps.facultadesActivas > 0;
+
+    return {
+      usuarioId,
+      ...deps,
+      requiereReasignacion,
+      candidatosReasignacion: candidatos.rows,
+    };
+  }
+
+  async function eliminarUsuario(
+    usuarioId: string,
+    datos: EliminarUsuarioAdminDTO,
+    actor: ActorAdminUsuarios = { esSuperAdmin: true },
+  ): Promise<ResultadoEliminacionUsuario> {
+    const parsed = eliminarUsuarioAdminSchema.parse(datos);
+    if (actor.idUsuario && actor.idUsuario === usuarioId) {
+      throw new AppError({
+        status: 403,
+        code: 'AUTO_ELIMINACION_PROHIBIDA',
+        message: 'Un administrador no puede eliminar su propia cuenta.',
+      });
+    }
+
+    const cliente = await pool.connect();
+    try {
+      await cliente.query('BEGIN');
+      if (actor.idUsuario) {
+        await aplicarContextoRls(cliente, {
+          idUsuario: actor.idUsuario,
+          rolActivo: actor.esSuperAdmin ? 'SUPER_ADMIN' : (actor.roles?.[0] ?? ''),
+          alcance: actor.esSuperAdmin ? 'GLOBAL' : 'AREA',
+        });
+      }
+
+      const existente = await cliente.query<{
+        id_usuario: string;
+        id_persona: string;
+        correo: string;
+        activo: boolean;
+        bloqueado_hasta: Date | string | null;
+        eliminado_en: Date | string | null;
+      }>(
+        `SELECT id_usuario, id_persona, correo, activo, bloqueado_hasta, eliminado_en
+           FROM sigd_auth.cuenta_usuario
+          WHERE id_usuario = $1
+          FOR UPDATE`,
+        [usuarioId],
+      );
+      const cuenta = existente.rows[0];
+      if (!cuenta) {
+        throw new NotFoundError({ message: 'El usuario indicado no existe.' });
+      }
+      if (cuenta.eliminado_en) {
+        throw new ConflictError({
+          code: 'USUARIO_ELIMINADO',
+          message: 'La cuenta del usuario ya fue eliminada de forma lógica.',
+        });
+      }
+
+      const { rows: rolesTargetRows } = await cliente.query<{ codigo: string }>(
+        `SELECT DISTINCT r.codigo
+           FROM sigd_org.usuario_rol ur
+           JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
+          WHERE ur.id_usuario = $1
+            AND r.vigente = TRUE
+            AND ur.vigente_desde <= now()
+            AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())`,
+        [usuarioId],
+      );
+      const codigosTarget = rolesTargetRows.map((r) => r.codigo);
+      const targetTienePrivilegioSuperior = codigosTarget.some((codigo) =>
+        codigo === 'ADMINISTRADOR' || codigo === 'ADMIN_PLATAFORMA' || codigo === 'DIRECTOR',
+      );
+      if (targetTienePrivilegioSuperior && !actor.esSuperAdmin) {
+        throw new AppError({
+          status: 403,
+          code: 'JERARQUIA_INSUFICIENTE',
+          message: 'No tiene autorización para eliminar cuentas con privilegios directivos o administrativos superiores.',
+        });
+      }
+
+      if (codigosTarget.includes('ADMINISTRADOR')) {
+        await asegurarOtroSuperAdminActivo(cliente, usuarioId);
+      }
+
+      const deps = await consultarDependenciasEnDb(cliente, usuarioId);
+      const requiereReasignacion =
+        deps.expedientesPendientes > 0 ||
+        deps.encargaturasActivas > 0 ||
+        deps.facultadesActivas > 0;
+
+      if (requiereReasignacion && !parsed.reasignarAId) {
+        throw new ConflictError({
+          code: 'DEPENDENCIAS_PENDIENTES',
+          message: 'El usuario mantiene expedientes pendientes o encargaturas/facultades vigentes. Debe seleccionar un responsable de reasignación antes de completar la eliminación.',
+        });
+      }
+
+      if (parsed.reasignarAId) {
+        if (parsed.reasignarAId === usuarioId) {
+          throw new ValidationError({
+            message: 'No puede reasignar responsabilidades al mismo usuario que se está eliminando.',
+            invalidParams: [{ name: 'reasignarAId', reason: 'Seleccione un usuario activo distinto.' }],
+          });
+        }
+        const destino = await cliente.query<{ id_usuario: string }>(
+          `SELECT id_usuario
+             FROM sigd_auth.cuenta_usuario
+            WHERE id_usuario = $1
+              AND activo = TRUE
+              AND eliminado_en IS NULL
+              AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= now())
+            FOR UPDATE`,
+          [parsed.reasignarAId],
+        );
+        if (!destino.rows[0]) {
+          throw new AppError({
+            status: 422,
+            code: 'DESTINATARIO_REASIGNACION_INVALIDO',
+            message: 'El usuario seleccionado para reasignación no existe o no se encuentra activo.',
+          });
+        }
+
+        await cliente.query(
+          `UPDATE sigd_org.encargatura_despacho e
+              SET usuario_id = $2
+            WHERE e.usuario_id = $1
+              AND e.vigente = TRUE
+              AND (e.fin IS NULL OR e.fin > now())
+              AND NOT EXISTS (
+                SELECT 1
+                  FROM sigd_org.encargatura_despacho dup
+                 WHERE dup.usuario_id = $2
+                   AND dup.cargo_id = e.cargo_id
+                   AND dup.vigente = TRUE
+                   AND (dup.fin IS NULL OR dup.fin > now())
+              )`,
+          [usuarioId, parsed.reasignarAId],
+        );
+        await cliente.query(
+          `UPDATE sigd_org.encargatura_despacho
+              SET vigente = FALSE,
+                  fin = COALESCE(fin, now())
+            WHERE (usuario_id = $1 OR titular_usuario_id = $1)
+              AND vigente = TRUE
+              AND (fin IS NULL OR fin > now())`,
+          [usuarioId],
+        );
+
+        await cliente.query(
+          `UPDATE sigd_org.facultad_despacho f
+              SET usuario_id = $2
+            WHERE f.usuario_id = $1
+              AND f.vigente = TRUE
+              AND NOT EXISTS (
+                SELECT 1
+                  FROM sigd_org.facultad_despacho dup
+                 WHERE dup.usuario_id = $2
+                   AND dup.vigente = TRUE
+              )`,
+          [usuarioId, parsed.reasignarAId],
+        );
+        await cliente.query(
+          `UPDATE sigd_org.facultad_despacho
+              SET vigente = FALSE
+            WHERE usuario_id = $1
+              AND vigente = TRUE`,
+          [usuarioId],
+        );
+      }
+
+      const bajaRes = await cliente.query<{ eliminado_en: Date | string }>(
+        `UPDATE sigd_auth.cuenta_usuario
+            SET activo = FALSE,
+                bloqueado_hasta = NULL,
+                eliminado_en = now(),
+                eliminado_por = $2,
+                motivo_eliminacion = $3
+          WHERE id_usuario = $1
+            AND eliminado_en IS NULL
+          RETURNING eliminado_en`,
+        [usuarioId, actor.idUsuario ?? null, parsed.motivo],
+      );
+      const eliminadoEnIso = bajaRes.rows[0]?.eliminado_en
+        ? new Date(bajaRes.rows[0].eliminado_en).toISOString()
+        : new Date().toISOString();
+
+      const sesionesRes = await cliente.query(
+        `UPDATE sigd_auth.sesion_usuario
+            SET revocado_en = now()
+          WHERE id_usuario = $1
+            AND revocado_en IS NULL`,
+        [usuarioId],
+      );
+
+      await cliente.query(
+        `UPDATE sigd_org.usuario_rol
+            SET vigente_hasta = GREATEST(now(), vigente_desde + interval '1 microsecond')
+          WHERE id_usuario = $1
+            AND vigente_desde <= now()
+            AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
+        [usuarioId],
+      );
+      await cliente.query(
+        `UPDATE sigd_org.asignacion_personal
+            SET vigente_hasta = GREATEST(now(), vigente_desde + interval '1 microsecond')
+          WHERE id_usuario = $1
+            AND vigente_desde <= now()
+            AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
+        [usuarioId],
+      );
+
+      await registrarMutacion(cliente, {
+        esquema: 'sigd_auth',
+        tabla: 'cuenta_usuario',
+        operacion: 'UPDATE',
+        datos_antes: {
+          id_usuario: usuarioId,
+          correo: cuenta.correo,
+          activo: cuenta.activo,
+          bloqueado_hasta: cuenta.bloqueado_hasta,
+          roles: codigosTarget,
+        },
+        datos_despues: {
+          evento: 'CORRECTO',
+          accion: 'USUARIO_ELIMINADO_LOGICO',
+          id_usuario: usuarioId,
+          activo: false,
+          eliminado_en: eliminadoEnIso,
+          eliminado_por: actor.idUsuario ?? null,
+          motivo_eliminacion: parsed.motivo,
+          reasignado_a_id: parsed.reasignarAId ?? null,
+          dependencias: deps,
+          sesiones_revocadas: sesionesRes.rowCount ?? 0,
+        },
+      });
+
+      await cliente.query('COMMIT');
+      return {
+        usuarioId,
+        eliminado: true,
+        eliminadoEn: eliminadoEnIso,
+        eliminadoPor: actor.idUsuario ?? null,
+        motivo: parsed.motivo,
+        reasignadoAId: parsed.reasignarAId ?? null,
+        sesionesRevocadas: sesionesRes.rowCount ?? 0,
+      };
+    } catch (error) {
+      await cliente.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      cliente.release();
+    }
+  }
+
   return {
     obtenerCatalogosInstitucionales,
     listarUsuarios,
     crearUsuario,
     actualizarUsuario,
     revocarSesionesUsuario,
+    obtenerDependenciasUsuario,
+    eliminarUsuario,
   };
 }
 export type UsuariosAdminService = ReturnType<typeof crearUsuariosAdminService>;

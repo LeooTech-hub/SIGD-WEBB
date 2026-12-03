@@ -97,11 +97,11 @@ export default function AppRouter() {
       />
       <Route
         path="/tramite/ventanilla-presencial"
-        element={<ProtectedRoute><VentanillaPresencialPage /></ProtectedRoute>}
+        element={<ProtectedRoute requiredPermission="tramite:recibir"><VentanillaPresencialPage /></ProtectedRoute>}
       />
       <Route
         path="/ventanilla"
-        element={<ProtectedRoute><VentanillaPresencialPage /></ProtectedRoute>}
+        element={<ProtectedRoute requiredPermission="tramite:recibir"><VentanillaPresencialPage /></ProtectedRoute>}
       />
       <Route path="/flujo-validez-legal" element={
         <ProtectedRoute requiredAnyPermissions={["EXPEDIENTE_LEER", "FIRMA_FIRMAR"]}>

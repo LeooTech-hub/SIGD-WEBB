@@ -22,6 +22,7 @@ export async function verificarSesionActiva(pool: Pool, token: string): Promise<
         AND s.revocado_en IS NULL
         AND s.expira_en > now()
         AND c.activo = TRUE
+        AND c.eliminado_en IS NULL
         AND (c.bloqueado_hasta IS NULL OR c.bloqueado_hasta <= now())
       LIMIT 1`,
     [claims.sid, claims.sub],

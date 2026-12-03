@@ -1,7 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { apiClient } from '../api/client';
 
-export type RolInstitucional = 'SUPER_ADMIN' | 'DIRECTOR' | 'DOCENTE' | 'MESA_PARTES' | 'ESTUDIANTE' | 'TESORERO';
+export type RolInstitucional =
+  | 'SUPER_ADMIN'
+  | 'ADMIN_PLATAFORMA'
+  | 'DIRECTOR'
+  | 'DOCENTE'
+  | 'MESA_PARTES'
+  | 'ASISTENTE_OPERATIVO'
+  | 'ESTUDIANTE'
+  | 'TESORERO'
+  | 'CAJERO_TESORERIA';
 
 export interface UsuarioPerfil {
   id: string;
@@ -11,7 +20,7 @@ export interface UsuarioPerfil {
   rol: RolInstitucional;
   rolesAutorizados?: RolInstitucional[];
   permisos?: string[];
-  alcance?: 'AREA' | 'SUBAREAS' | 'GLOBAL';
+  alcance?: 'PERSONAL' | 'AREA' | 'SUBAREAS' | 'GLOBAL';
   requiereCambioPassword?: boolean;
   areaId?: string;
 }

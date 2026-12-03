@@ -26,6 +26,7 @@ export function crearUsuariosAdminRouter(pool: Pool): Router {
   const autenticar = autenticarJwt;
   const permisoLectura = autorizarPermisos(pool, PERMISOS_RBAC.USUARIOS_LEER);
   const permisoGestion = autorizarPermisos(pool, PERMISOS_RBAC.USUARIOS_GESTIONAR);
+  const permisoEliminacion = autorizarPermisos(pool, PERMISOS_RBAC.USUARIOS_ELIMINAR);
 
   /**
    * Catálogos institucionales y matriz de compatibilidad Área → Cargo → Rol → Alcance.
@@ -65,6 +66,26 @@ export function crearUsuariosAdminRouter(pool: Pool): Router {
     autenticar,
     permisoGestion,
     controller.actualizarUsuario,
+  );
+
+  /**
+   * Consulta de dependencias activas antes de eliminar un usuario.
+   */
+  router.get(
+    "/:id/dependencias",
+    autenticar,
+    permisoEliminacion,
+    controller.obtenerDependenciasUsuario,
+  );
+
+  /**
+   * Eliminación lógica auditada de usuario institucional.
+   */
+  router.delete(
+    "/:id",
+    autenticar,
+    permisoEliminacion,
+    controller.eliminarUsuario,
   );
 
   return router;

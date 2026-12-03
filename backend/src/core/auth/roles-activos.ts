@@ -8,7 +8,7 @@ export const rolCanonico = (codigo: string): string =>
     CIUDADANO: 'ESTUDIANTE',
   })[codigo] ?? codigo;
 
-export type AlcancePerfil = 'AREA' | 'SUBAREAS' | 'GLOBAL';
+export type AlcancePerfil = 'PERSONAL' | 'AREA' | 'SUBAREAS' | 'GLOBAL';
 
 export interface PerfilRolActivo {
   rol: string;
@@ -19,7 +19,8 @@ export interface PerfilRolActivo {
 function mayorAlcance(actual: AlcancePerfil, candidato: unknown): AlcancePerfil {
   if (candidato === 'GLOBAL' || actual === 'GLOBAL') return 'GLOBAL';
   if (candidato === 'SUBAREAS' || actual === 'SUBAREAS') return 'SUBAREAS';
-  return 'AREA';
+  if (candidato === 'AREA' || actual === 'AREA') return 'AREA';
+  return 'PERSONAL';
 }
 
 /**
@@ -36,7 +37,8 @@ export async function obtenerPerfilesActivos(
     permiso_codigo: string | null;
     alcance?: AlcancePerfil | null;
   }>(
-    `SELECT r.codigo AS rol_codigo, ps.codigo AS permiso_codigo, COALESCE(ur.alcance, 'AREA') AS alcance
+    `SELECT r.codigo AS rol_codigo, ps.codigo AS permiso_codigo,
+            COALESCE(ur.alcance, CASE WHEN r.codigo = 'CIUDADANO' THEN 'PERSONAL' ELSE 'AREA' END) AS alcance
        FROM sigd_org.usuario_rol ur
        JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
        LEFT JOIN sigd_org.rol_permiso rp ON rp.rol_id = r.rol_id
@@ -52,10 +54,15 @@ export async function obtenerPerfilesActivos(
   const perfiles = new Map<string, { permisos: Set<string>; alcance: AlcancePerfil }>();
   for (const fila of rows) {
     const rol = rolCanonico(fila.rol_codigo);
-    const defecto: AlcancePerfil = rol === 'SUPER_ADMIN' || rol === 'DIRECTOR' ? 'GLOBAL' : 'AREA';
-    const existente = perfiles.get(rol) ?? { permisos: new Set<string>(), alcance: defecto };
+    const defecto: AlcancePerfil =
+      rol === 'SUPER_ADMIN' ? 'GLOBAL' : rol === 'ESTUDIANTE' ? 'PERSONAL' : 'AREA';
+    const inicial: AlcancePerfil =
+      fila.alcance === 'PERSONAL' || fila.alcance === 'AREA' || fila.alcance === 'SUBAREAS' || fila.alcance === 'GLOBAL'
+        ? fila.alcance
+        : defecto;
+    const existente = perfiles.get(rol) ?? { permisos: new Set<string>(), alcance: inicial };
     if (fila.permiso_codigo) existente.permisos.add(fila.permiso_codigo);
-    existente.alcance = mayorAlcance(existente.alcance, fila.alcance);
+    existente.alcance = mayorAlcance(existente.alcance, fila.alcance ?? inicial);
     perfiles.set(rol, existente);
   }
 

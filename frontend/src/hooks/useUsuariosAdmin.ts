@@ -5,6 +5,7 @@ import {
   useActualizarUsuarioMutation,
   useConmutarEstadoMutation,
   useCrearUsuarioMutation,
+  useEliminarUsuarioMutation,
   useUsuariosQuery,
 } from "../services/adminUsuariosService";
 import { useAuthStore } from "../stores/authStore";
@@ -12,6 +13,7 @@ import {
   DEBOUNCE_BUSQUEDA_MS,
   FILTROS_USUARIOS_INICIALES,
   type CatalogosInstitucionalesUsuario,
+  type EliminarUsuarioDTO,
   type EstadoUsuario,
   type FiltrosUsuarios,
   type OpcionCatalogo,
@@ -152,6 +154,7 @@ export function useUsuariosAdmin() {
   const mutacionActualizacion = useActualizarUsuarioMutation();
   const mutacionEstado = useConmutarEstadoMutation();
   const mutacionCreacion = useCrearUsuarioMutation();
+  const mutacionEliminacion = useEliminarUsuarioMutation();
   const usuarios = useMemo(() => consulta.data?.datos ?? [], [consulta.data]);
   const totalUsuarios = consulta.data?.paginacion.total ?? usuarios.length;
   const totalPaginas = consulta.data?.paginacion.totalPaginas ?? (totalUsuarios > 0 ? Math.ceil(totalUsuarios / limite) : 0);
@@ -191,17 +194,27 @@ export function useUsuariosAdmin() {
     return mutacionEstado.mutateAsync({ id, estado: nuevoEstado });
   }
 
+  function eliminarUsuario(id: string, datos: EliminarUsuarioDTO) {
+    return mutacionEliminacion.mutateAsync({ id, datos });
+  }
+
   return {
     usuarios, totalUsuarios, pagina, setPagina, totalPaginas, limite,
     busqueda, setBusqueda, areaId, setAreaId, rolId, setRolId, estado, setEstado,
     usuarioEditando, setUsuarioEditando, actualizarUsuario, conmutarEstado, cambiarEstado,
     crearUsuario: mutacionCreacion.mutateAsync,
+    eliminarUsuario,
     catalogos,
     catalogosInstitucionales,
     isLoading: consulta.isLoading, isFetching: consulta.isFetching,
     error: consulta.error ?? errorCatalogos,
-    guardarPendiente: mutacionActualizacion.isPending || mutacionEstado.isPending || mutacionCreacion.isPending,
+    guardarPendiente:
+      mutacionActualizacion.isPending ||
+      mutacionEstado.isPending ||
+      mutacionCreacion.isPending ||
+      mutacionEliminacion.isPending,
     estadoPendiente: mutacionEstado.isPending,
     crearPendiente: mutacionCreacion.isPending,
+    eliminarPendiente: mutacionEliminacion.isPending,
   };
 }

@@ -5,7 +5,7 @@ const uuid = (mensaje: string) => z.string().uuid(mensaje);
 
 export const estadoUsuarioSchema = z.enum(['ACTIVO', 'INACTIVO', 'BLOQUEADO']);
 export const tipoDocumentoIdentidadSchema = z.enum(['DNI', 'CE', 'PASAPORTE']);
-export const alcancePermisoSchema = z.enum(['AREA', 'SUBAREAS', 'GLOBAL']);
+export const alcancePermisoSchema = z.enum(['PERSONAL', 'AREA', 'SUBAREAS', 'GLOBAL']);
 
 const listaRolesSchema = z.array(uuid('El ID del rol no es válido')).max(20).transform((roles) => [...new Set(roles)]);
 
@@ -131,6 +131,17 @@ export const usuarioIdParamSchema = z
   .object({ id: uuid('El ID del usuario no es un UUID válido') })
   .strict();
 
+export const eliminarUsuarioAdminSchema = z
+  .object({
+    motivo: z
+      .string()
+      .trim()
+      .min(10, 'El motivo de eliminación debe tener al menos 10 caracteres.')
+      .max(500, 'El motivo de eliminación no debe superar los 500 caracteres.'),
+    reasignarAId: uuid('El ID del usuario destinatario para reasignación no es válido').optional(),
+  })
+  .strict();
+
 export type EstadoUsuario = z.infer<typeof estadoUsuarioSchema>;
 export type TipoDocumentoIdentidad = z.infer<typeof tipoDocumentoIdentidadSchema>;
 export type AlcancePermiso = z.infer<typeof alcancePermisoSchema>;
@@ -138,3 +149,4 @@ export type ListarUsuariosQuery = z.infer<typeof listarUsuariosQuerySchema>;
 export type CrearUsuarioAdminDTO = z.input<typeof crearUsuarioAdminSchema>;
 export type ActualizarUsuarioAdminDTO = z.infer<typeof actualizarUsuarioAdminSchema>;
 export type UsuarioIdParam = z.infer<typeof usuarioIdParamSchema>;
+export type EliminarUsuarioAdminDTO = z.infer<typeof eliminarUsuarioAdminSchema>;

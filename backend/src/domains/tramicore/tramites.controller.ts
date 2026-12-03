@@ -72,11 +72,15 @@ export function crearRouterTramites(
   const radicacionService = new RadicacionVirtualService(pool, obtenerFeriados);
   const ventanillaService = new VentanillaPresencialService(pool, obtenerFeriados);
   const consultaService = new ConsultaPublicaService(pool);
-  // Roles canónicos existentes. La sesión y el perfil activo se revalidan en BD.
+  // Roles y permisos vigentes revalidados en BD sobre el perfil activo.
   async function operadorVentanilla(req: Request) {
     const cuenta = await cuentaActual(pool, req);
-    if (!cuenta.roles.some((rol: string) => rol === 'MESA_PARTES' || rol === 'SUPER_ADMIN')) {
-      throw new ForbiddenError();
+    const autorizado =
+      cuenta.roles.includes('SUPER_ADMIN') ||
+      cuenta.permisos.includes('tramite:recibir') ||
+      (cuenta.permisos.length === 0 && cuenta.roles.includes('MESA_PARTES'));
+    if (!autorizado || cuenta.roles.includes('ESTUDIANTE')) {
+      throw new ForbiddenError({ detail: 'No cuenta con permiso vigente para recibir trámites en ventanilla.' });
     }
     setUsuarioId(cuenta.id_usuario);
     setUnidadOrganicaId(cuenta.area_id);

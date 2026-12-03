@@ -3,6 +3,7 @@
 import { lazy } from "react";
 import { Route } from "react-router-dom";
 
+import { PERMISOS } from "../auth/permissions";
 import ProtectedRoute from "./ProtectedRoute";
 
 const AdministracionPage = lazy(
@@ -49,7 +50,7 @@ export default function AdminRoutes() {
       <Route path="tablas-maestras" element={<ProtectedRoute requiredModule="Tablas Maestras"><TablasMaestrasPage /></ProtectedRoute>} />
       <Route path="organigrama" element={<ProtectedRoute requiredModule="Organigrama"><OrganigramaPage /></ProtectedRoute>} />
       <Route path="calendario-laboral" element={<ProtectedRoute requiredModule="Calendario Laboral"><CalendarioLaboralPage /></ProtectedRoute>} />
-      <Route path="seguridad" element={<ProtectedRoute requiredRoles={["SUPER_ADMIN"]}><SeguridadPage /></ProtectedRoute>} />
+      <Route path="seguridad" element={<ProtectedRoute requiredAnyPermissions={[PERMISOS.CONFIGURACION_GESTIONAR]}><SeguridadPage /></ProtectedRoute>} />
     </>
   );
 }

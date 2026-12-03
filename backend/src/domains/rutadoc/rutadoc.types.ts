@@ -62,11 +62,24 @@ export interface ResultadoBandeja {
   contadores: ContadoresRutaDoc;
 }
 
+export type AlcanceFiltroRutaDoc =
+  | { tipo: 'GLOBAL' }
+  | { tipo: 'SUBAREAS'; areaPath: string }
+  | { tipo: 'AREA'; areaId: string }
+  | { tipo: 'PERSONAL'; personaId: string }
+  | { tipo: 'NINGUNO' };
+
 export interface ActorRutaDoc {
   id: string;
   roles: readonly string[];
   /** Permisos vigentes resueltos desde PostgreSQL para el perfil activo. */
   permisos?: readonly string[];
+  /** Alcance ABAC efectivo del perfil activo. */
+  alcance?: 'PERSONAL' | 'AREA' | 'SUBAREAS' | 'GLOBAL';
+  /** Ruta ltree de la unidad orgánica del usuario para alcance SUBAREAS. */
+  areaPath?: string | null;
+  /** Identificador de persona natural/jurídica para alcance PERSONAL. */
+  personaId?: string | null;
   /** Unidad derivada por el proveedor de identidad verificado, si está disponible. */
   unidadOrganicaId?: string | null;
   /** La visibilidad fina queda a cargo del proveedor de autenticación. */

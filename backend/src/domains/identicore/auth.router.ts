@@ -53,6 +53,7 @@ interface CuentaAuth {
   correo: string | null;
   password_hash?: string;
   activo: boolean;
+  eliminado_en?: string | Date | null;
   bloqueado_hasta: string | Date | null;
   nombre_completo: string;
   area_id: string | null;
@@ -121,6 +122,14 @@ function cuentaBloqueada(valor: unknown): boolean {
 }
 
 function asegurarCuentaHabilitada(cuenta: CuentaAuth): void {
+  if (cuenta.eliminado_en) {
+    throw new AppError({
+      status: 403,
+      code: 'ACCOUNT_DELETED',
+      message: 'Cuenta eliminada.',
+      detail: 'Su cuenta institucional fue dada de baja y no puede acceder al sistema.',
+    });
+  }
   if (!cuenta.activo) {
     throw new AppError({
       status: 403,
@@ -141,7 +150,7 @@ function asegurarCuentaHabilitada(cuenta: CuentaAuth): void {
 
 async function obtenerCuentaActiva(pool: Pool | PoolClient, idUsuario: string): Promise<CuentaAuth | undefined> {
   const { rows } = await pool.query<CuentaAuth>(
-    `SELECT c.id_usuario, c.id_persona, c.usuario, c.correo, c.activo, c.bloqueado_hasta,
+    `SELECT c.id_usuario, c.id_persona, c.usuario, c.correo, c.activo, c.eliminado_en, c.bloqueado_hasta,
             COALESCE(c.requiere_cambio_password, FALSE) AS requiere_cambio_password,
             COALESCE(pn.nombre_completo, pj.razon_social, c.usuario) AS nombre_completo,
             COALESCE(p.area_id, ap.area_id) AS area_id
@@ -229,7 +238,7 @@ export function crearRouterAuth(pool: Pool): Router {
     const datos = loginSchema.parse(req.body);
     const politica = await obtenerPoliticaSeguridad(pool);
     const { rows } = await pool.query<CuentaAuth>(
-      `SELECT c.id_usuario, c.id_persona, c.usuario, c.correo, c.password_hash, c.activo, c.bloqueado_hasta,
+      `SELECT c.id_usuario, c.id_persona, c.usuario, c.correo, c.password_hash, c.activo, c.eliminado_en, c.bloqueado_hasta,
               COALESCE(c.requiere_cambio_password, FALSE) AS requiere_cambio_password,
               COALESCE(pn.nombre_completo, pj.razon_social, c.usuario) AS nombre_completo,
               COALESCE(p.area_id, ap.area_id) AS area_id
@@ -250,7 +259,7 @@ export function crearRouterAuth(pool: Pool): Router {
         WHERE lower(c.usuario) = lower($1)
            OR lower(c.correo) = lower($1)
            OR per.id_documento = $1
-        ORDER BY (lower(c.correo) = lower($1)) DESC, (lower(c.usuario) = lower($1)) DESC
+        ORDER BY (c.eliminado_en IS NULL) DESC, (lower(c.correo) = lower($1)) DESC, (lower(c.usuario) = lower($1)) DESC
         LIMIT 1`,
       [datos.identificador],
     );
@@ -366,8 +375,9 @@ export function crearRouterAuth(pool: Pool): Router {
         expira_en: string;
         revocado_en: string | null;
         activo: boolean;
+        eliminado_en: string | null;
       }>(
-        `SELECT s.id_usuario, s.expira_en, s.revocado_en, c.activo
+        `SELECT s.id_usuario, s.expira_en, s.revocado_en, c.activo, c.eliminado_en
            FROM sigd_auth.sesion_usuario s
            JOIN sigd_auth.cuenta_usuario c ON c.id_usuario = s.id_usuario
           WHERE s.refresh_token IN ($1, $2)
@@ -376,7 +386,7 @@ export function crearRouterAuth(pool: Pool): Router {
         [huellaRefreshToken(refreshToken), refreshToken],
       );
       const sesion = rows[0];
-      if (!sesion || sesion.id_usuario !== claims.sub || !sesion.activo || sesion.revocado_en !== null || new Date(sesion.expira_en) <= new Date()) {
+      if (!sesion || sesion.id_usuario !== claims.sub || !sesion.activo || sesion.eliminado_en !== null || sesion.revocado_en !== null || new Date(sesion.expira_en) <= new Date()) {
         throw new UnauthorizedError({ detail: 'El token de refresco es inválido o ha expirado.' });
       }
       const cuenta = await obtenerCuentaActiva(client, claims.sub);
@@ -442,15 +452,15 @@ export function crearRouterAuth(pool: Pool): Router {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const { rows } = await client.query<{ id_usuario: string; password_hash: string; activo: boolean; bloqueado_hasta: Date | string | null }>(
-        `SELECT c.id_usuario, c.password_hash, c.activo, c.bloqueado_hasta
+      const { rows } = await client.query<{ id_usuario: string; password_hash: string; activo: boolean; eliminado_en: Date | string | null; bloqueado_hasta: Date | string | null }>(
+        `SELECT c.id_usuario, c.password_hash, c.activo, c.eliminado_en, c.bloqueado_hasta
            FROM sigd_auth.cuenta_usuario c
           WHERE c.id_usuario = $1
           FOR UPDATE`,
         [claims.sub],
       );
       const cuenta = rows[0];
-      if (!cuenta || !cuenta.activo || cuentaBloqueada(cuenta.bloqueado_hasta)) {
+      if (!cuenta || !cuenta.activo || cuenta.eliminado_en || cuentaBloqueada(cuenta.bloqueado_hasta)) {
         throw new UnauthorizedError({ detail: 'La cuenta no está habilitada.' });
       }
       if (!(await Argon2Service.verify(cuenta.password_hash, datos.passwordActual))) {

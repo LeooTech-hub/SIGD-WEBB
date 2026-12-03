@@ -5,10 +5,8 @@ import { getRequestContext } from '../../shared/request-context/request-context.
 import { UnauthorizedError } from '../../shared/domain/errors/index.js';
 import { TIPOS_RESOLUCION } from './resoluciones.service.js';
 import { crearResolucionFirmable, obtenerResolucionFirmable } from './resolucionFirmable.service.js';
-import { autenticarJwt } from '../../core/auth/auth.guard.js';
+import { autenticarJwt, autorizarAlgunPermiso, PERMISOS_RBAC } from '../../core/auth/auth.guard.js';
 import {
-  requerirRolActivo,
-  ROLES_DOCUCORE,
   verificarAccesoExpediente,
 } from './docucore.security.js';
 
@@ -48,7 +46,7 @@ export function crearRouterResoluciones(pool: Pool): Router {
     const usuarioId = req.cuentaActual?.idUsuario;
     if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
     // SEC-02: sólo roles institucionales vigentes pueden proyectar en expedientes accesibles.
-    await verificarAccesoExpediente(pool, usuarioId, datos.expedienteId);
+    await verificarAccesoExpediente(pool, usuarioId, datos.expedienteId, req.cuentaActual?.roles[0]);
     const contexto = getRequestContext();
     const proyecto = await crearResolucionFirmable(pool, {
       expedienteId: datos.expedienteId,
@@ -78,7 +76,7 @@ export function crearRouterResoluciones(pool: Pool): Router {
     const usuarioId = req.cuentaActual?.idUsuario;
     if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
     // SEC-02: la consulta valida el acceso sobre el expediente, no sólo el ID de resolución.
-    await verificarAccesoExpediente(pool, usuarioId, proyecto.expedienteId);
+    await verificarAccesoExpediente(pool, usuarioId, proyecto.expedienteId, req.cuentaActual?.roles[0]);
     const contexto = getRequestContext();
     res.status(200).json({
       resolucionId: proyecto.id,
@@ -102,7 +100,12 @@ export function crearRouterResoluciones(pool: Pool): Router {
   }
 
   // Se registran primero las rutas específicas para no colisionar con /:id.
-  router.post('/proyectar', requerirRolActivo(pool, ...ROLES_DOCUCORE.PROYECTAR_RESOLUCION), (req, res, next) => {
+  const permisoProyectar = autorizarAlgunPermiso(
+    pool,
+    PERMISOS_RBAC.EXPEDIENTE_RESOLVER,
+    PERMISOS_RBAC.FIRMA_FIRMAR,
+  );
+  router.post('/proyectar', permisoProyectar, (req, res, next) => {
     proyectar(req, res).catch(next);
   });
   router.get('/proyectos/:id', (req, res, next) => {
@@ -110,7 +113,7 @@ export function crearRouterResoluciones(pool: Pool): Router {
   });
 
   // Rutas alias (interop frontend y ruta canónica #33 del plan).
-  router.post('/', requerirRolActivo(pool, ...ROLES_DOCUCORE.PROYECTAR_RESOLUCION), (req, res, next) => {
+  router.post('/', permisoProyectar, (req, res, next) => {
     proyectar(req, res).catch(next);
   });
   router.get('/:id', (req, res, next) => {
