@@ -119,7 +119,7 @@ describe("OrganiCore y Administración con PostgreSQL real", () => {
     });
     expect(bloqueado.estado).toBe("BLOQUEADO");
     expect(bloqueado.roles).toHaveLength(1);
-    expect(bloqueado.roles[0].nombre).toContain("Administrador");
+    expect(bloqueado.roles[0].id).toBe(roles.rows.find((rol) => rol.codigo === "ADMINISTRADOR")!.rol_id);
 
     const reactivado = await usuarios.actualizarUsuario(creado.id, {
       rolesAgregar: [director.rol_id],
