@@ -34,6 +34,7 @@ interface CatalogoTupaItem {
   id: string;
   codigo?: string;
   nombre: string;
+  descripcion?: string | null;
   unidad: string;
   plazoDias?: number;
   derechoPago?: string | null;
@@ -112,6 +113,7 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
         id: string;
         codigo?: string;
         denominacion: string;
+        descripcion?: string | null;
         unidad_organica?: string;
         plazo_dias?: number;
         monto_soles?: string | number | null;
@@ -126,6 +128,7 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
             id: tramite.id,
             codigo: tramite.codigo ?? tramite.id,
             nombre: tramite.denominacion,
+            descripcion: tramite.descripcion ?? null,
             unidad: tramite.unidad_organica ?? '',
             plazoDias: tramite.plazo_dias,
             derechoPago:
@@ -461,6 +464,12 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
                   <span><strong>Área:</strong> {seleccionado.unidad}</span>
                   {seleccionado.derechoPago && <span><strong>Derecho de pago:</strong> <span className="font-bold text-[#006EC7]">{seleccionado.derechoPago}</span></span>}
                   {seleccionado.plazoDias && <span><strong>Plazo legal:</strong> {seleccionado.plazoDias} días hábiles</span>}
+                  {seleccionado.descripcion && (
+                    <p className="w-full pt-1 border-t border-blue-200/70 text-slate-700">
+                      <strong>Qué presentar / Requisitos:</strong> {seleccionado.descripcion}.{' '}
+                      <span className="text-slate-600">Adjunte su solicitud (FUT) y sustento en formato PDF.</span>
+                    </p>
+                  )}
                 </div>
                 {requierePago && (
                   <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
