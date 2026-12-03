@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,13 @@ process.env.AUTH_JWT_SECRET ??= 'test-only-jwt-secret-migraciones-correctivas-el
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../');
 const sqlDe = (nombre: string) => readFileSync(path.join(raiz, 'migraciones', nombre), 'utf8');
+const migracionesCanonicas = readdirSync(path.join(raiz, 'migraciones'))
+  .filter((nombre) => nombre.endsWith('.sql'))
+  .sort();
+const registroCanonico = migracionesCanonicas.map((nombre_script) => ({
+  nombre_script,
+  checksum_sha256: createHash('sha256').update(sqlDe(nombre_script)).digest('hex'),
+}));
 
 async function aplicarAtomico(cliente: Client, sql: string): Promise<void> {
   await cliente.query('BEGIN');
@@ -718,13 +725,18 @@ describe('migraciones correctivas (22, 23, 24): PostgreSQL 18 efímero, aislado,
     await cluster.conBaseTemporalAislada(async ({ cliente, crearPool }) => {
       const pool = crearPool();
 
-      // 1) Aplicar los 28 archivos SQL canónicos, incluida Casilla después de recepción presencial.
+      // 1) Aplicar todos los SQL canónicos y verificar su secuencia y los hashes del historial.
       const aplicadas = await ejecutarMigraciones(pool);
-      expect(aplicadas).toHaveLength(28);
+      expect(aplicadas).toEqual(migracionesCanonicas);
+      const registradas = await listarMigracionesAplicadas(pool);
+      expect(registradas.map(({ nombre_script, checksum_sha256 }) => ({ nombre_script, checksum_sha256 })))
+        .toEqual(registroCanonico);
       expect(aplicadas).toContain('19_sigd_admin_rbac_permissions.sql');
       expect(aplicadas).toContain('23_sigd_superadmin_hardening.sql');
       expect(aplicadas).toContain('26_sigd_recepcion_presencial.sql');
-      expect(aplicadas.at(-1)).toBe('27_sigd_auth_casilla_outbox.sql');
+      expect(aplicadas).toContain('27_sigd_auth_casilla_outbox.sql');
+      expect(aplicadas.indexOf('26_sigd_recepcion_presencial.sql'))
+        .toBeLessThan(aplicadas.indexOf('27_sigd_auth_casilla_outbox.sql'));
 
       // Como aún no existe otra cuenta ADMINISTRADOR funcional, la migración 23 preserva el acceso administrativo.
       const seedInicial = await cliente.query<{ activo: boolean; bloqueado_hasta: Date | null }>(`
@@ -1035,11 +1047,16 @@ describe('migraciones correctivas (22, 23, 24): PostgreSQL 18 efímero, aislado,
     await cluster.conBaseTemporalAislada(async ({ cliente, crearPool }) => {
       const pool = crearPool();
 
-      // Ejecutar los 28 archivos canónicos, incluida 27_sigd_auth_casilla_outbox, sin exclusiones.
+      // Ejecutar todos los SQL canónicos y verificar su secuencia y los hashes del historial.
       const aplicadas = await ejecutarMigraciones(pool);
-      expect(aplicadas).toHaveLength(28);
+      expect(aplicadas).toEqual(migracionesCanonicas);
+      const registradas = await listarMigracionesAplicadas(pool);
+      expect(registradas.map(({ nombre_script, checksum_sha256 }) => ({ nombre_script, checksum_sha256 })))
+        .toEqual(registroCanonico);
       expect(aplicadas).toContain('26_sigd_recepcion_presencial.sql');
-      expect(aplicadas.at(-1)).toBe('27_sigd_auth_casilla_outbox.sql');
+      expect(aplicadas).toContain('27_sigd_auth_casilla_outbox.sql');
+      expect(aplicadas.indexOf('26_sigd_recepcion_presencial.sql'))
+        .toBeLessThan(aplicadas.indexOf('27_sigd_auth_casilla_outbox.sql'));
 
       // Reproducir además el escenario MGD del PR #200 (18_5 IF NOT EXISTS + re-aplicación idempotente del contrato MGD) junto con 22, 23 y 24.
       await cliente.query(`

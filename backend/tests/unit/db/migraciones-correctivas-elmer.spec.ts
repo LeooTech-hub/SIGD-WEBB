@@ -49,6 +49,35 @@ const MIGRACIONES_HISTORICAS_SHA256: Readonly<Record<string, string>> = {
   '18_sigd_user_catalogs.sql': 'a7f01d89a3c952d25394a7d6ed3dbe41c1f1176efae3966f7936745a85837f06',
 };
 
+// Ambas ya están integradas en F_BARTRA. El ejecutor usa nombre completo y checksum.
+// Preservar esta pareja evita renombrar scripts que pueden constar en bases existentes.
+const MIGRACIONES_31_INTEGRADAS_SHA256: Readonly<Record<string, string>> = {
+  '31_sigd_doc_catalogo_tupa_2026.sql': 'eccb3489ba11503e4b96021322a2f6c1eaccba1528ad4dc2e1fc7b339ccc200a',
+  '31_sigd_tesoreria_usuario.sql': '77e23001f85c3da6155e3384b27d2d05aaa661cefc1e4058ba65679e7b396170',
+};
+
+function validarPrefijosMigraciones(archivos: readonly string[]): void {
+  const grupos = new Map<string, string[]>();
+  for (const archivo of archivos) {
+    const match = /^(\d+)_/.exec(archivo);
+    if (!match) throw new Error(`Nombre fuera de convención numérica: ${archivo}`);
+    const prefijo = match[1];
+    const grupo = grupos.get(prefijo) ?? [];
+    grupo.push(archivo);
+    grupos.set(prefijo, grupo);
+  }
+
+  const integradas31 = Object.keys(MIGRACIONES_31_INTEGRADAS_SHA256);
+  if (JSON.stringify(grupos.get('31')) !== JSON.stringify(integradas31)) {
+    throw new Error('El prefijo 31 debe conservar exclusivamente los dos nombres integrados y su orden léxico.');
+  }
+  for (const [prefijo, grupo] of grupos) {
+    if (Number(prefijo) >= 31 && prefijo !== '31' && grupo.length > 1) {
+      throw new Error(`Prefijo duplicado prohibido (${prefijo}): ${grupo.join(' vs ')}`);
+    }
+  }
+}
+
 describe('auditoría de las 21 migraciones históricas, prefijos, hashes y privilegios mínimos', () => {
   it('conserva intactas las 21 migraciones históricas con sus hashes SHA-256 canónicos', () => {
     expect(Object.keys(MIGRACIONES_HISTORICAS_SHA256)).toHaveLength(21);
@@ -57,23 +86,14 @@ describe('auditoría de las 21 migraciones históricas, prefijos, hashes y privi
     }
   });
 
-  it('impide nuevos prefijos numéricos duplicados a partir de la migración 19 y mantiene orden léxico determinista', () => {
+  it('preserva la pareja 31 integrada con sus hashes y rechaza nuevos prefijos duplicados desde la 31', () => {
     const archivos = readdirSync(dirMigraciones)
       .filter((f) => f.endsWith('.sql'))
       .sort();
 
-    const vistosPosteriores = new Map<string, string>();
-    for (const archivo of archivos) {
-      const match = /^(\d+)_/.exec(archivo);
-      expect(match, `Nombre fuera de convención numérica: ${archivo}`).not.toBeNull();
-      const prefijo = match![1];
-      if (Number(prefijo) >= 31) {
-        expect(
-          vistosPosteriores.has(prefijo),
-          `Prefijo duplicado prohibido (${prefijo}): ${vistosPosteriores.get(prefijo)} vs ${archivo}`,
-        ).toBe(false);
-        vistosPosteriores.set(prefijo, archivo);
-      }
+    validarPrefijosMigraciones(archivos);
+    for (const [nombre, esperado] of Object.entries(MIGRACIONES_31_INTEGRADAS_SHA256)) {
+      expect(sha256Lf(nombre), `Checksum alterado en migración integrada ${nombre}`).toBe(esperado);
     }
 
     // Orden relativo determinista de prefijos históricos duplicados 08, 09 y 15 y correctivas 22-24:
@@ -95,6 +115,15 @@ describe('auditoría de las 21 migraciones históricas, prefijos, hashes y privi
     expect(archivos.indexOf('23_sigd_superadmin_hardening.sql')).toBeLessThan(
       archivos.indexOf('24_sigd_rut_actor_uuid_mapeo_seguro.sql'),
     );
+  });
+
+  it.each([
+    ['tercer archivo 31', [...Object.keys(MIGRACIONES_31_INTEGRADAS_SHA256), '31_sigd_nueva.sql']],
+    ['duplicado nuevo 32', [...Object.keys(MIGRACIONES_31_INTEGRADAS_SHA256), '32_sigd_a.sql', '32_sigd_b.sql']],
+    ['renombrado de una 31 integrada', ['31_sigd_doc_catalogo_tupa_2026.sql', '32_sigd_tesoreria_usuario.sql']],
+    ['nombre sin prefijo', [...Object.keys(MIGRACIONES_31_INTEGRADAS_SHA256), 'sigd_nueva.sql']],
+  ] as const)('rechaza %s sin ampliar las excepciones históricas', (_caso, archivos) => {
+    expect(() => validarPrefijosMigraciones([...archivos].sort())).toThrow();
   });
 
   it('verifica separación de privilegios mínimos en auditoría WORM y revocación de funciones críticas a PUBLIC', () => {

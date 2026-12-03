@@ -155,10 +155,22 @@ jobs:
           cors_override="${RUNNER_TEMP}/sigd-smoke-cors.yml"
           printf 'services:\n  backend:\n    environment:\n      CORS_ORIGIN: "%s"\n' "$frontend_origin" > "$cors_override"
           compose=(docker compose -p "$project" -f docker-compose.smoke.yml -f "$cors_override")
-          cleanup() { "${compose[@]}" down --remove-orphans; }
+          cleanup() {
+            local status=$?
+            if (( status != 0 )); then
+              printf '::group::Diagnóstico de Docker Compose\n'
+              "${compose[@]}" ps --all || true
+              "${compose[@]}" logs --no-color --timestamps --tail 200 postgres migrator backend s3-init frontend || true
+              printf '::endgroup::\n'
+            fi
+            "${compose[@]}" down --remove-orphans
+          }
           trap cleanup EXIT
           "${compose[@]}" up -d postgres s3 redis --wait --wait-timeout 90
+          printf 'TLS del PostgreSQL temporal (SHOW ssl): '
+          "${compose[@]}" exec -T postgres sh -ec 'psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW ssl"'
           "${compose[@]}" up -d backend frontend --wait --wait-timeout 120
+          "${compose[@]}" logs --no-color --timestamps migrator
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 "$backend_url/ready"
           curl --fail --show-error "$frontend_origin/login"
           preflight=$(curl --silent --show-error --fail --max-time 10 --request OPTIONS \
