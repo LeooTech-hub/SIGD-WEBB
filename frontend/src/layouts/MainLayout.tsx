@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import HeaderInstitucional from "../components/HeaderInstitucional";
 import AsistenteVirtualWidget from "../components/asistente/AsistenteVirtualWidget";
-import ForcePasswordChangeModal from "../components/auth/ForcePasswordChangeModal";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -33,7 +32,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
         </footer>
       </div>
       <AsistenteVirtualWidget />
-      <ForcePasswordChangeModal />
     </div>
   );
 }

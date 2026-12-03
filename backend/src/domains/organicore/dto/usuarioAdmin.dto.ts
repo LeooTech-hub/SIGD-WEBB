@@ -82,7 +82,7 @@ export const crearUsuarioAdminSchema = z
     telefono: telefonoInstitucionalSchema.optional().nullable(),
     correo: correoInstitucionalSchema,
     passwordInicial: passwordSeguraSchema,
-    requiereCambioPassword: z.boolean().default(true),
+    requiereCambioPassword: z.boolean().default(false),
     areaId: uuid('El ID del área no es válido'),
     cargoId: uuid('El ID del cargo no es válido'),
     rolId: uuid('El ID del rol no es válido').optional(),

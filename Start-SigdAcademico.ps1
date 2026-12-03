@@ -40,7 +40,7 @@ if (-not (Test-Path -LiteralPath $envPath)) {
     "ACADEMIC_WEBHOOK_SECRET=$(New-RandomHex 32)"
     "ACADEMIC_S3_ACCESS_KEY=$(New-RandomHex 12)"
     "ACADEMIC_S3_SECRET_KEY=$(New-RandomHex 24)"
-    "ACADEMIC_DEMO_PASSWORD=$(New-RandomHex 12)"
+    'ACADEMIC_DEMO_PASSWORD=hola12345'
     'ACADEMIC_POSTGRES_PORT=5434'
     'ACADEMIC_REDIS_PORT=6380'
     'ACADEMIC_S3_PORT=9001'
