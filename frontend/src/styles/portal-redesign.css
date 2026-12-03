@@ -1317,7 +1317,7 @@
   opacity: 1;
 }
 
-:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input, select, textarea):focus {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
   border-color: var(--admin-focus) !important;
   box-shadow: none !important;
 }
@@ -1362,8 +1362,8 @@
 
 /* El tema anterior también coincide con clases que solo declaran un color de hover. */
 .sigd-app-content .sigd-admin-page button:is(
-  [class~="hover:bg-slate-50"], [class~="hover:bg-slate-100"], [class~="hover:bg-blue-50"],
-  [class~="hover:bg-emerald-50"], [class~="hover:bg-amber-50"], [class~="hover:bg-red-50"]
+  [class~="hover:bg-slate-50"], [class~="hover:bg-slate-100"], [class~="hover:bg-slate-200"],
+  [class~="hover:bg-blue-50"], [class~="hover:bg-emerald-50"], [class~="hover:bg-amber-50"], [class~="hover:bg-red-50"]
 ) {
   color: var(--admin-ink);
   background: var(--admin-surface) !important;
@@ -1414,11 +1414,12 @@
 }
 
 .sigd-app-content .sigd-admin-page button[class~="bg-slate-800"] {
-  background: #344d69;
+  background: #344d69 !important;
+  box-shadow: none;
 }
 
 .sigd-app-content .sigd-admin-page button[class~="bg-slate-800"]:hover:not(:disabled) {
-  background: #233c58;
+  background: #233c58 !important;
 }
 
 .sigd-app-content .sigd-admin-page button:disabled,
