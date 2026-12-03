@@ -2,15 +2,18 @@ import 'dotenv/config';
 import { crearPool } from '../database.js';
 import { ejecutarMigraciones, listarMigracionesAplicadas } from './migrate.js';
 import { ejecutarMigracionesConAutorizacion } from './migration-command.js';
+import { opcionesRecuperacion } from './data-recovery.js';
 
 try {
+  const argumentos = process.argv.slice(2);
+  const opciones = opcionesRecuperacion(argumentos);
   const autorizada = await ejecutarMigracionesConAutorizacion(
-    process.argv.slice(2),
+    argumentos,
     process.env,
     async (databaseUrl) => {
       const pool = crearPool(databaseUrl);
       try {
-        const aplicadas = await ejecutarMigraciones(pool);
+        const aplicadas = await ejecutarMigraciones(pool, opciones);
         const registro = await listarMigracionesAplicadas(pool);
         console.log(
           '[MIGRATE] Aplicadas ahora: ' +

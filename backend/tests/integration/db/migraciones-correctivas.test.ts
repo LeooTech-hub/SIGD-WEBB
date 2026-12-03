@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { construirApp } from '../../../src/create-app.js';
 import { verificarTokenAcceso } from '../../../src/core/auth/jwt.service.js';
 import { ejecutarMigraciones, listarMigracionesAplicadas } from '../../../src/db/migrate.js';
+import { esRecuperacionDatos } from '../../../src/db/data-recovery.js';
 import { OrganigramaService } from '../../../src/domains/organicore/organigrama.service.js';
 import { TablasMaestrasService } from '../../../src/domains/organicore/tablasMaestras.service.js';
 import { crearUsuariosAdminService } from '../../../src/domains/organicore/usuariosAdmin.service.js';
@@ -25,7 +26,7 @@ process.env.AUTH_JWT_SECRET ??= 'test-only-jwt-secret-migraciones-correctivas-el
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../');
 const sqlDe = (nombre: string) => readFileSync(path.join(raiz, 'migraciones', nombre), 'utf8');
 const migracionesCanonicas = readdirSync(path.join(raiz, 'migraciones'))
-  .filter((nombre) => nombre.endsWith('.sql'))
+  .filter((nombre) => nombre.endsWith('.sql') && !esRecuperacionDatos(nombre))
   .sort();
 const registroCanonico = migracionesCanonicas.map((nombre_script) => ({
   nombre_script,

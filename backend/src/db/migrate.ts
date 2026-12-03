@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { Pool, PoolClient } from 'pg';
 import { esperarConJitter, retardoReintento } from '../utils/backoff.util.js';
+import { esRecuperacionDatos, RECUPERACIONES_DATOS, validarEntornoRecuperacion, verificarSqlRecuperacion } from './data-recovery.js';
 
 export interface RegistroMigracion {
   id: number;
@@ -78,11 +79,18 @@ async function esperarCandado(cliente: PoolClient, lockId: number, timeoutMs: nu
   }
 }
 
-export async function ejecutarMigraciones(pool: Pool, opciones: { timeoutLockMs?: number } = {}): Promise<string[]> {
+export async function ejecutarMigraciones(pool: Pool, opciones: {
+  timeoutLockMs?: number;
+  recuperacionDatos?: 'cuentas-ficticias';
+} = {}): Promise<string[]> {
+  if (opciones.recuperacionDatos !== undefined && opciones.recuperacionDatos !== 'cuentas-ficticias') {
+    throw new Error('Procedimiento de recuperación desconocido.');
+  }
   const lockId = resolverLockId();
   const timeoutLockMs = opciones.timeoutLockMs ?? 60_000;
   const cliente = await pool.connect();
   const aplicadas: string[] = [];
+  const recuperacionesPendientes: { archivo: string; contenido: string; checksum: string }[] = [];
 
   try {
     await esperarCandado(cliente, lockId, timeoutLockMs);
@@ -106,10 +114,14 @@ export async function ejecutarMigraciones(pool: Pool, opciones: { timeoutLockMs?
       .readdirSync(directorio)
       .filter((archivo) => archivo.endsWith('.sql'))
       .sort();
+    if (opciones.recuperacionDatos && !Object.keys(RECUPERACIONES_DATOS).every((nombre) => archivos.includes(nombre))) {
+      throw new Error('Faltan los SQL históricos del procedimiento de recuperación.');
+    }
 
     for (const archivo of archivos) {
       const contenido = fs.readFileSync(path.join(directorio, archivo), 'utf-8');
       const checksum = crypto.createHash('sha256').update(contenido).digest('hex');
+      verificarSqlRecuperacion(archivo, contenido);
 
       const existentes = await cliente.query<RegistroMigracion>(
         'SELECT checksum_sha256 FROM public.sigd_migraciones WHERE nombre_script = $1',
@@ -126,6 +138,15 @@ export async function ejecutarMigraciones(pool: Pool, opciones: { timeoutLockMs?
         continue;
       }
 
+      if (esRecuperacionDatos(archivo)) {
+        if (!opciones.recuperacionDatos) {
+          console.warn(`[MIGRATE] Recuperación operativa NO aplicada ni registrada: ${archivo}. Requiere --recover-data=cuentas-ficticias --confirm-recovery (ver docs/db/recuperacion-datos.md).`);
+          continue;
+        }
+        recuperacionesPendientes.push({ archivo, contenido, checksum });
+        continue;
+      }
+
       console.log(`[MIGRATE] Aplicando migración: ${archivo}`);
       await cliente.query(contenido);
       await cliente.query('INSERT INTO public.sigd_migraciones (nombre_script, checksum_sha256) VALUES ($1, $2)', [
@@ -136,6 +157,22 @@ export async function ejecutarMigraciones(pool: Pool, opciones: { timeoutLockMs?
     }
 
     await cliente.query('COMMIT');
+    // Algunos SQL estructurales históricos gestionan su propio BEGIN/COMMIT.
+    // La recuperación siempre empieza una transacción nueva: sus dos SQL y el
+    // ledger se confirman juntos, manteniendo el advisory lock de sesión.
+    if (recuperacionesPendientes.length > 0) {
+      await cliente.query('BEGIN');
+      await validarEntornoRecuperacion(cliente);
+      for (const { archivo, contenido, checksum } of recuperacionesPendientes) {
+        console.log(`[MIGRATE] Recuperación explícita: ${archivo}`);
+        await cliente.query(contenido);
+        await cliente.query('INSERT INTO public.sigd_migraciones (nombre_script, checksum_sha256) VALUES ($1, $2)', [
+          archivo, checksum,
+        ]);
+        aplicadas.push(archivo);
+      }
+      await cliente.query('COMMIT');
+    }
     console.log(`[MIGRATE] Pipeline DDL completado. Migraciones aplicadas en esta ejecución: ${aplicadas.length}`);
     return aplicadas;
   } catch (error) {
