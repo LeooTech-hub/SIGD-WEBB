@@ -53,7 +53,6 @@ interface FormularioRegistro {
   alcance: AlcancePermiso;
   passwordInicial: string;
   confirmarPassword: string;
-  requiereCambioPassword: boolean;
 }
 
 function construirCatalogosLocales(
@@ -137,7 +136,6 @@ export default function UserCreateModal({
       alcance: "AREA",
       passwordInicial: "",
       confirmarPassword: "",
-      requiereCambioPassword: true,
     },
   });
 
@@ -270,7 +268,6 @@ export default function UserCreateModal({
         rolId: valores.rolId,
         alcance: valores.alcance,
         passwordInicial: valores.passwordInicial,
-        requiereCambioPassword: valores.requiereCambioPassword,
       });
     } catch (error) {
       const invalidos = extraerInvalidParams(error);
@@ -725,19 +722,6 @@ export default function UserCreateModal({
                 </div>
               </div>
 
-              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  {...register("requiereCambioPassword")}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300"
-                />
-                <span>
-                  <strong className="block text-slate-900">
-                    Exigir cambio de contraseña en el primer inicio de sesión
-                  </strong>
-                  Recomendado por seguridad institucional: el usuario deberá definir una clave personal al ingresar por primera vez.
-                </span>
-              </label>
             </section>
           </div>
 

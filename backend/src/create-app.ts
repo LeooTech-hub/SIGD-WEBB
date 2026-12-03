@@ -118,6 +118,8 @@ export function construirApp(
   }
 
   const app = express();
+  // Vercel overwrites X-Forwarded-For with the client IP before forwarding one trusted hop.
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
   const helmetMiddlewareFactory = helmet.default as unknown as () => RequestHandler;

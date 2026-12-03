@@ -194,7 +194,6 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
         cargoId: CARGO_TES,
         rolId: ROL_TES,
         alcance: "AREA",
-        requiereCambioPassword: true,
       }),
     );
   });
