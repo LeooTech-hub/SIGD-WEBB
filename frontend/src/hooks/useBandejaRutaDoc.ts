@@ -30,8 +30,11 @@ export interface FiltrosBandejaRutaDoc {
 }
 export function useBandejaRutaDoc(filtros: FiltrosBandejaRutaDoc) {
   const usuarioId = useAuthStore(s => s.usuario?.id);
+  const versionSesion = useAuthStore(s => s.versionSesion);
+  const perfil = useAuthStore(s => s.usuario);
   return useQuery({
-    queryKey: ['bandeja-rutadoc', usuarioId, filtros],
+    queryKey: ['bandeja-rutadoc', usuarioId, versionSesion, perfil?.rol, perfil?.areaId,
+      perfil?.alcance, [...(perfil?.permisos ?? [])].sort(), filtros],
     queryFn: async ({ signal }) => {
       const { data } = await apiClient.get<PaginaRutaDoc>('/api/v1/expedientes', {
         params: { ...filtros, limite: 20 }, signal,

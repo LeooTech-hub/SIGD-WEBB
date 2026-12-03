@@ -3,15 +3,34 @@ import { ESTADOS_POR_PESTANA, type ActorRutaDoc, type ContadoresRutaDoc, type Fi
 import { codificarCursor, decodificarCursor } from './rutadoc.cursor.js';
 import type { RepositorioRutaDoc } from './rutadoc.repository.js';
 
-const ROLES_BANDEJA = new Set(['DOCENTE', 'DIRECTOR', 'MESA_PARTES', 'SUPER_ADMIN']);
-
 export class ServicioRutaDoc {
   constructor(private readonly repositorio: RepositorioRutaDoc) {}
 
   async listar(filtros: FiltrosRutaDoc, actor: ActorRutaDoc): Promise<ResultadoBandeja> {
-    if (!actor.roles.some((rol) => ROLES_BANDEJA.has(rol))) throw new ForbiddenError();
-    const posicion = filtros.cursor ? decodificarCursor(filtros.cursor, filtros) : null;
-    const resultado = await this.repositorio.listar(filtros, ESTADOS_POR_PESTANA[filtros.pestana], posicion);
+    if (!actor.permisos?.includes('EXPEDIENTE_LEER')) throw new ForbiddenError();
+    const alcance = actor.alcance ?? 'AREA';
+    if (actor.roles.includes('TESORERO') && actor.unidadOrganicaCodigo !== 'TESORERIA') {
+      throw new ForbiddenError({ detail: 'El perfil de Tesorería requiere una asignación vigente al área de Tesorería.' });
+    }
+    if (alcance === 'AREA' && !actor.unidadOrganicaId) throw new ForbiddenError();
+    if (alcance === 'SUBAREAS' && !actor.unidadOrganicaPath) throw new ForbiddenError();
+
+    if (alcance === 'AREA' && filtros.areaId && filtros.areaId !== actor.unidadOrganicaId) {
+      throw new ForbiddenError({ detail: 'El área solicitada está fuera del alcance de su perfil activo.' });
+    }
+    if (alcance === 'SUBAREAS' && filtros.areaId &&
+        !await this.repositorio.areaDentroDeAlcance(filtros.areaId, actor.unidadOrganicaPath!)) {
+      throw new ForbiddenError({ detail: 'El área solicitada está fuera del alcance de su perfil activo.' });
+    }
+    const filtrosAutorizados: FiltrosRutaDoc = {
+      ...filtros,
+      ...(alcance === 'AREA' ? { areaId: actor.unidadOrganicaId! } : {}),
+      alcanceActor: alcance,
+      areaActorId: actor.unidadOrganicaId,
+      areaActorPath: actor.unidadOrganicaPath,
+    };
+    const posicion = filtros.cursor ? decodificarCursor(filtros.cursor, filtrosAutorizados) : null;
+    const resultado = await this.repositorio.listar(filtrosAutorizados, ESTADOS_POR_PESTANA[filtros.pestana], posicion);
     const tieneMas = resultado.elementos.length > filtros.limite;
     const elementos = resultado.elementos.slice(0, filtros.limite);
     const ultimo = elementos.at(-1);
@@ -24,7 +43,7 @@ export class ServicioRutaDoc {
       siguienteCursor: tieneMas && ultimo ? codificarCursor({
         fechaRadicacion: ultimo.fechaRadicacion,
         idExpediente: ultimo.idExpediente,
-      }, filtros) : null,
+      }, filtrosAutorizados) : null,
       tieneMas,
       contadores,
     };

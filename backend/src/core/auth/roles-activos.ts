@@ -52,8 +52,7 @@ export async function obtenerPerfilesActivos(
   const perfiles = new Map<string, { permisos: Set<string>; alcance: AlcancePerfil }>();
   for (const fila of rows) {
     const rol = rolCanonico(fila.rol_codigo);
-    const defecto: AlcancePerfil = rol === 'SUPER_ADMIN' || rol === 'DIRECTOR' ? 'GLOBAL' : 'AREA';
-    const existente = perfiles.get(rol) ?? { permisos: new Set<string>(), alcance: defecto };
+    const existente = perfiles.get(rol) ?? { permisos: new Set<string>(), alcance: 'AREA' as AlcancePerfil };
     if (fila.permiso_codigo) existente.permisos.add(fila.permiso_codigo);
     existente.alcance = mayorAlcance(existente.alcance, fila.alcance);
     perfiles.set(rol, existente);

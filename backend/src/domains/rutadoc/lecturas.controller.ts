@@ -34,9 +34,10 @@ export function crearControladorLecturasRutaDoc(
     return idValido(valor);
   };
   const accesoCcd = (actor: ActorRutaDoc) => {
-    if (!actor.roles.some((rol) => ROLES_CCD.has(rol))) throw new ForbiddenError();
+    if (!actor.permisos?.includes('EXPEDIENTE_LEER') || !actor.roles.some((rol) => ROLES_CCD.has(rol))) {
+      throw new ForbiddenError();
+    }
   };
-
   return {
     trazabilidad: async (req, res) => {
       const actor = await actorAutenticado(req);

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../api/client";
 import { EXPEDIENTES_FIXTURE } from "../data/expedientesFixtures";
 import type { EstadoFlujoExpediente, ExpedienteSGD } from "../types/expediente";
+import { useAuthStore } from "../stores/authStore";
 
 /** Retardo de red simulado en modo mock, conforme al estándar de la arquitectura (300 ms). */
 const RETARDO_MOCK_MS = 300;
@@ -54,8 +55,10 @@ function aplicarFiltros(
  * contadores de las 6 pestañas de la Bandeja Operativa en un único fetch.
  */
 export function useExpedientesBase() {
+  const usuario = useAuthStore((state) => state.usuario);
+  const versionSesion = useAuthStore((state) => state.versionSesion);
   return useQuery({
-    queryKey: ["expedientes", "base"],
+    queryKey: ["expedientes", "base", usuario?.id, versionSesion, usuario?.rol, usuario?.areaId],
     queryFn: usarMocks ? obtenerExpedientesMock : obtenerExpedientesApi,
     staleTime: 30_000,
   });

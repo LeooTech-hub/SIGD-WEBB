@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { registrarMutacion } from '../../audit/bitacora-auditoria.repository.js';
 import { insertarEvento } from '../../audit/evento-outbox.repository.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
+import { verificarAccesoExpediente } from '../docucore/docucore.security.js';
 import { registrarActuacion } from '../rutadoc/derivaciones.service.js';
 import { RepositorioPostgresTrazabilidadRutaDoc } from '../rutadoc/trazabilidad.repository.js';
 import { ServicioTrazabilidadRutaDoc } from '../rutadoc/trazabilidad.service.js';
@@ -384,25 +385,15 @@ export class TesoreriaService {
       id: actorId,
       roles,
       puedeVerExpediente: async (id) => {
-        if (roles.some((rol) => ['SUPER_ADMIN', 'ADMINISTRADOR', 'DIRECTOR'].includes(rol))) return true;
-        const { rows } = await this.pool.query<{ puede_ver: boolean }>(
-          `SELECT EXISTS (
-             SELECT 1
-               FROM sigd_tra.expediente e
-               JOIN sigd_rut.estado_actual_expediente r ON r.expediente_id = e.expediente_id
-               JOIN sigd_org.area a ON a.codigo = 'TESORERIA'
-              WHERE e.expediente_id = $1::uuid AND r.area_actual_id = a.area_id::text
-           ) OR EXISTS (
-             SELECT 1
-               FROM sigd_rut.movimiento_tramite m
-               JOIN sigd_org.area a ON a.codigo = 'TESORERIA'
-              WHERE m.expediente_id = $1::uuid
-                AND (m.datos->>'areaId' = a.area_id::text
-                  OR m.datos->'destinos' @> jsonb_build_array(jsonb_build_object('area_destino_id', a.area_id::text)))
-           ) AS puede_ver`,
-          [id],
-        );
-        return rows[0]?.puede_ver === true;
+        const rol = roles[0];
+        if (!rol) return false;
+        try {
+          await verificarAccesoExpediente(this.pool, actorId, id, rol);
+          return true;
+        } catch (error) {
+          if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
+          throw error;
+        }
       },
     });
   }
@@ -698,13 +689,15 @@ export class TesoreriaService {
     nombreArchivo: string;
     bucket: string;
     key: string;
+    expedienteId: string;
   } | null> {
     const { rows } = await this.pool.query<{
       nombre_archivo: string;
       s3_bucket: string;
       s3_key: string;
+      expediente_id: string;
     }>(
-      `SELECT d.nombre_archivo, d.s3_bucket, d.s3_key
+      `SELECT d.nombre_archivo, d.s3_bucket, d.s3_key, e.expediente_id::text
          FROM sigd_tesoreria.pago p
          JOIN sigd_doc.documento_adjunto d
            ON d.documento_adjunto_id = p.documento_adjunto_id
@@ -715,7 +708,8 @@ export class TesoreriaService {
     );
     const adjunto = rows[0];
     return adjunto
-      ? { nombreArchivo: adjunto.nombre_archivo, bucket: adjunto.s3_bucket, key: adjunto.s3_key }
+      ? { nombreArchivo: adjunto.nombre_archivo, bucket: adjunto.s3_bucket, key: adjunto.s3_key,
+          expedienteId: adjunto.expediente_id }
       : null;
   }
 

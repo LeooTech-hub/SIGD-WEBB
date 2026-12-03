@@ -52,7 +52,7 @@ export function autenticarJwt(req: Request, _res: Response, next: NextFunction):
     throw new UnauthorizedError({ detail: 'El token está limitado a un recurso específico.' });
   }
   setUsuarioId(claims.sub);
-  req.cuentaActual = req.cuentaActual ?? { idUsuario: claims.sub, roles: claims.roles };
+  req.cuentaActual = req.cuentaActual ?? { idUsuario: claims.sub, roles: [claims.rolActivo ?? claims.roles[0] ?? ''] };
   next();
 }
 
@@ -80,7 +80,7 @@ export function autorizarPermisos(pool: Pool, ...permisos: PermisoRbac[]) {
                 WHEN 'CIUDADANO' THEN 'ESTUDIANTE'
                 ELSE r.codigo
               END = ANY($2::text[])`,
-      [cuenta.idUsuario, cuenta.roles.map(rolCanonico)],
+      [cuenta.idUsuario, cuenta.roles.slice(0, 1).map(rolCanonico)],
     );
     const permisosVigentes = new Set(rows.map((fila) => fila.permiso_codigo));
     if (!permisos.every((permiso) => permisosVigentes.has(permiso))) throw new ForbiddenError();
@@ -109,8 +109,6 @@ export function autorizarAlcanceArea(
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     const cuenta = req.cuentaActual;
     if (!cuenta) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
-    if (cuenta.roles.includes('SUPER_ADMIN')) return next();
-
     const areaObjetivoId = obtenerAreaId(req);
     if (!areaObjetivoId) return next();
 
@@ -128,13 +126,20 @@ export function autorizarAlcanceArea(
           WHERE ur.id_usuario = $1
             AND ur.vigente_desde <= now()
             AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
+            AND CASE r.codigo
+                  WHEN 'ADMINISTRADOR' THEN 'SUPER_ADMIN'
+                  WHEN 'SECRETARIO' THEN 'DOCENTE'
+                  WHEN 'ESPECIALISTA' THEN 'DOCENTE'
+                  WHEN 'CIUDADANO' THEN 'ESTUDIANTE'
+                  ELSE r.codigo
+                END = $3
             AND (
               COALESCE(ur.alcance, 'AREA') = 'GLOBAL'
               OR (COALESCE(ur.alcance, 'AREA') = 'SUBAREAS' AND a_usr.path IS NOT NULL AND a_obj.path <@ a_usr.path)
               OR (COALESCE(ur.alcance, 'AREA') = 'AREA' AND a_usr.area_id = a_obj.area_id)
             )
        ) AS autorizado`,
-      [cuenta.idUsuario, areaObjetivoId],
+      [cuenta.idUsuario, areaObjetivoId, cuenta.roles[0] ?? ''],
     );
     if (!rows[0]?.autorizado) {
       throw new ForbiddenError({ detail: 'La operación está fuera de su alcance organizacional autorizado.' });

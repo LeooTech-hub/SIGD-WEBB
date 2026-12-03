@@ -13,6 +13,7 @@ import {
   requerirRolActivo,
   ROLES_DOCUCORE,
   verificarAccesoExpediente,
+  verificarPermisoActivo,
 } from './docucore.security.js';
 
 // =============================================================================
@@ -49,9 +50,11 @@ export function crearRouterResoluciones(pool: Pool): Router {
   async function proyectar(req: Request, res: Response): Promise<void> {
     const datos = esquemaProyectar.parse(req.body);
     const usuarioId = req.cuentaActual?.idUsuario;
-    if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
-    // SEC-02: sólo roles institucionales vigentes pueden proyectar en expedientes accesibles.
-    await verificarAccesoExpediente(pool, usuarioId, datos.expedienteId);
+    const rolActivo = req.cuentaActual?.roles[0];
+    if (!usuarioId || !rolActivo) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
+    await verificarPermisoActivo(pool, usuarioId, rolActivo, 'EXPEDIENTE_RESOLVER');
+    // SEC-02: el permiso de acción se combina con el alcance sobre el expediente.
+    await verificarAccesoExpediente(pool, usuarioId, datos.expedienteId, rolActivo);
     const contexto = getRequestContext();
     const proyecto = await servicio.proyectar({
       expedienteId: datos.expedienteId,
@@ -73,9 +76,10 @@ export function crearRouterResoluciones(pool: Pool): Router {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const proyecto = await servicio.obtenerProyectoPorId(id);
     const usuarioId = req.cuentaActual?.idUsuario;
-    if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
+    const rolActivo = req.cuentaActual?.roles[0];
+    if (!usuarioId || !rolActivo) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
     // SEC-02: la consulta valida el acceso sobre el expediente, no sólo el ID de resolución.
-    await verificarAccesoExpediente(pool, usuarioId, proyecto.expedienteId);
+    await verificarAccesoExpediente(pool, usuarioId, proyecto.expedienteId, rolActivo);
     const contexto = getRequestContext();
     res.status(200).json({
       resolucionId: proyecto.id,

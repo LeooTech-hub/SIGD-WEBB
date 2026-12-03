@@ -248,15 +248,31 @@ export function construirApp(
         id: cuenta.id_usuario,
         roles: cuenta.roles,
         permisos: cuenta.permisos,
+        alcance: cuenta.alcance,
         unidadOrganicaId: cuenta.area_id,
+        unidadOrganicaCodigo: cuenta.area_codigo,
+        unidadOrganicaPath: cuenta.area_path,
         puedeVerExpediente: async (expedienteId: string) => {
           try {
-            await verificarAccesoExpediente(pool, cuenta.id_usuario, expedienteId);
+            await verificarAccesoExpediente(pool, cuenta.id_usuario, expedienteId, cuenta.roles[0]);
             return true;
           } catch (error) {
             if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
             throw error;
           }
+        },
+        puedeSubsanarComoSolicitante: async (expedienteId: string) => {
+          const resultado = await pool.query<{ es_solicitante: boolean }>(
+            `SELECT EXISTS (
+               SELECT 1 FROM sigd_tra.expediente e
+               JOIN sigd_auth.cuenta_usuario c ON c.id_persona = e.solicitante_id
+              WHERE e.expediente_id = $1::uuid AND c.id_usuario = $2 AND c.activo
+             ) OR EXISTS (
+               SELECT 1 FROM sigd_doc.expediente e
+               JOIN sigd_auth.cuenta_usuario c ON c.id_persona = e.solicitante_id
+              WHERE e.expediente_id = $1::uuid AND c.id_usuario = $2 AND c.activo
+             ) AS es_solicitante`, [expedienteId, cuenta.id_usuario]);
+          return resultado.rows[0]?.es_solicitante === true;
         },
       };
     },

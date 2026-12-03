@@ -218,10 +218,12 @@ export type ClaimsJwtDescargaDocuCore = ClaimsJwt & {
 export function firmarTokenDescargaDocuCore(
   usuarioId: string,
   expedienteId: string,
+  rolActivo: string,
   expiraSegundos = 300,
 ): string {
   return firmarTokenAcceso({
     sub: usuarioId,
+    rolActivo,
     expiraSegundos,
     scope: SCOPE_DESCARGA_DOCUCORE,
     resource: expedienteId,
@@ -248,10 +250,12 @@ export type ClaimsJwtDescargaStorage = ClaimsJwt & {
 export function firmarTokenDescargaStorage(
   usuarioId: string,
   cargaId: string,
+  rolActivo: string,
   expiraSegundos = 900,
 ): string {
   return firmarTokenAcceso({
     sub: usuarioId,
+    rolActivo,
     expiraSegundos,
     scope: SCOPE_DESCARGA_STORAGE,
     resource: cargaId,

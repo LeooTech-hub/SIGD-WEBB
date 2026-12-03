@@ -2,9 +2,10 @@ import { Router, type Request } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { autorizarPermisos } from '../../core/auth/auth.guard.js';
+import { verificarAccesoExpediente } from '../docucore/docucore.security.js';
 import { obtenerConfiguracionS3 } from '../../config/s3.config.js';
 import { generarUrlPresigned } from '../../core/storage/s3-storage.service.js';
-import { ValidationError } from '../../shared/domain/errors/index.js';
+import { NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
 import { TesoreriaService, type EstadoPagoTesoreria } from './tesoreria.service.js';
 
 const ESTADOS_PAGO = ['PENDIENTE_VALIDACION', 'VERIFICADO', 'RECHAZADO', 'ANULADO'] as const;
@@ -124,6 +125,16 @@ function idCuenta(req: Request): string {
   return actorId;
 }
 
+function rolActivo(req: Request): string {
+  const rol = req.cuentaActual?.roles[0];
+  if (!rol) throw new Error('El perfil institucional activo es requerido.');
+  return rol;
+}
+
+async function exigirAccesoExpediente(pool: Pool, req: Request, expedienteId: string): Promise<void> {
+  await verificarAccesoExpediente(pool, idCuenta(req), expedienteId, rolActivo(req));
+}
+
 export function crearRouterTarifarioPublico(pool: Pool): Router {
   const router = Router();
   const servicio = new TesoreriaService(pool);
@@ -235,6 +246,7 @@ export function crearRouterAdminTesoreria(pool: Pool): Router {
 
   router.get('/expedientes/:id/trazabilidad', autorizarPermisos(pool, PERMISOS_TESORERIA.LEER), async (req, res) => {
     const expedienteId = z.string().uuid().parse(req.params.id);
+    await exigirAccesoExpediente(pool, req, expedienteId);
     const roles = req.cuentaActual?.roles ?? [];
     const historial = await servicio.obtenerTrazabilidadExpediente(expedienteId, idCuenta(req), roles);
     res.setHeader('Cache-Control', 'private, no-store');
@@ -280,6 +292,7 @@ export function crearRouterAdminTesoreria(pool: Pool): Router {
       res.status(404).json({ detail: 'El pago no tiene un comprobante adjunto al expediente.' });
       return;
     }
+    await exigirAccesoExpediente(pool, req, adjunto.expedienteId);
     const config = obtenerConfiguracionS3();
     const downloadUrl = generarUrlPresigned(adjunto.key, { ...config, endpoint: config.publicEndpoint, bucket: adjunto.bucket }, { metodo: 'GET' });
     res.setHeader('Cache-Control', 'private, no-store');
@@ -288,6 +301,10 @@ export function crearRouterAdminTesoreria(pool: Pool): Router {
 
   router.get('/documentos', autorizarPermisos(pool, PERMISOS_TESORERIA.LEER), async (req, res) => {
     const cut = z.string().regex(CUT_PATTERN).parse(req.query.cut);
+    const expediente = await pool.query<{ expediente_id: string }>(
+      'SELECT expediente_id::text FROM sigd_tra.expediente WHERE codigo_expediente = $1', [cut]);
+    if (!expediente.rows[0]) throw new NotFoundError({ detail: 'El expediente solicitado no existe.' });
+    await exigirAccesoExpediente(pool, req, expediente.rows[0].expediente_id);
     const documentos = await servicio.listarAdjuntosExpediente(cut);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ documentos });
@@ -296,6 +313,10 @@ export function crearRouterAdminTesoreria(pool: Pool): Router {
   router.get('/documentos/:documentoId/descarga', autorizarPermisos(pool, PERMISOS_TESORERIA.LEER), async (req, res) => {
     const documentoId = z.string().uuid().parse(req.params.documentoId);
     const cut = z.string().regex(CUT_PATTERN).parse(req.query.cut);
+    const expediente = await pool.query<{ expediente_id: string }>(
+      'SELECT expediente_id::text FROM sigd_tra.expediente WHERE codigo_expediente = $1', [cut]);
+    if (!expediente.rows[0]) throw new NotFoundError({ detail: 'El expediente solicitado no existe.' });
+    await exigirAccesoExpediente(pool, req, expediente.rows[0].expediente_id);
     const adjunto = await servicio.obtenerAdjuntoExpediente(cut, documentoId);
     if (!adjunto) {
       res.status(404).json({ detail: 'El documento no pertenece al expediente consultado.' });

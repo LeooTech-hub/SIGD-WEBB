@@ -8,6 +8,7 @@ import {
   verificarTokenDescargaStorage,
 } from '../auth/jwt.service.js';
 import { cuentaActual } from '../auth/cuenta-actual.js';
+import { verificarAccesoExpediente } from '../../domains/docucore/docucore.security.js';
 import {
   ForbiddenError,
   NotFoundError,
@@ -78,13 +79,48 @@ function resolverOrigenPublico(req: Request): string {
 function construirUrlDescargaPg(
   req: Request,
   usuarioId: string,
+  rolActivo: string,
   cargaId: string,
   expiraSegundos: number,
 ): string {
-  const token = firmarTokenDescargaStorage(usuarioId, cargaId, expiraSegundos);
+  const token = firmarTokenDescargaStorage(usuarioId, cargaId, rolActivo, expiraSegundos);
   const origen = resolverOrigenPublico(req);
   const ruta = `/api/v1/storage/archivo/${encodeURIComponent(cargaId)}?sig=${encodeURIComponent(token)}`;
   return origen ? `${origen}${ruta}` : ruta;
+}
+
+async function verificarAccesoCargaFirmada(
+  pool: Pool,
+  cargaId: string,
+  usuarioId: string,
+  rolActivo: string,
+): Promise<void> {
+  const { rows } = await pool.query<{
+    usuario_id: string;
+    expediente_id: string | null;
+    s3_bucket: string;
+    s3_key: string;
+    notificado: boolean;
+  }>(
+    `SELECT c.usuario_id::text, c.expediente_id::text, c.s3_bucket, c.s3_key,
+            EXISTS (
+              SELECT 1 FROM sigd_auth.notificacion_casilla n
+               WHERE n.usuario_id = $2
+                 AND n.documento_url = 's3://' || c.s3_bucket || '/' || c.s3_key
+            ) AS notificado
+       FROM sigd_doc.carga_documento c
+      WHERE carga_id = $1
+        AND c.estado IN ('CONFIRMADO', 'VINCULADO')`,
+    [cargaId, usuarioId],
+  );
+  const carga = rows[0];
+  if (!carga) throw new NotFoundError({ detail: 'Documento no encontrado.' });
+  if (carga.notificado) return;
+  if (carga.expediente_id) {
+    await verificarAccesoExpediente(pool, usuarioId, carga.expediente_id, rolActivo);
+  } else if (carga.usuario_id !== usuarioId) {
+    throw new ForbiddenError({ detail: 'El documento no pertenece a un expediente autorizado ni a su cuenta.' });
+  }
 }
 
 function parsearRangoBytes(
@@ -139,8 +175,9 @@ export function crearRouterStorage(pool: Pool): Router {
       )
     ).rows[0];
     if (!expediente) throw new NotFoundError();
-    if (expediente.solicitante_id !== cuenta.id_persona && !cuenta.permisos.includes('EXPEDIENTE_LEER')) {
-      throw new ForbiddenError();
+    if (expediente.solicitante_id !== cuenta.id_persona) {
+      if (!cuenta.permisos.includes('EXPEDIENTE_LEER')) throw new ForbiddenError();
+      await verificarAccesoExpediente(pool, cuenta.id_usuario, id, cuenta.roles[0]);
     }
 
     const { rows } = await pool.query<{
@@ -166,7 +203,7 @@ export function crearRouterStorage(pool: Pool): Router {
         sha256: d.sha256,
         downloadUrl:
           d.s3_bucket === PG_STORAGE_BUCKET
-            ? construirUrlDescargaPg(req, cuenta.id_usuario, d.documento_adjunto_id, config.presignExpirationSegundos)
+            ? construirUrlDescargaPg(req, cuenta.id_usuario, cuenta.roles[0], d.documento_adjunto_id, config.presignExpirationSegundos)
             : generarUrlPresigned(d.s3_key, { ...configPublica, bucket: d.s3_bucket }, { metodo: 'GET' }),
       })),
     );
@@ -479,29 +516,48 @@ export function crearRouterStorage(pool: Pool): Router {
     const cuenta = await cuentaActual(pool, req);
     const bucket = String(req.params.bucket);
     const key = Array.isArray(req.params.key) ? req.params.key.join('/') : String(req.params.key);
-    const { rows } = await pool.query<{ autorizado: boolean; carga_id?: string | null }>(
-      `SELECT true AS autorizado, d.documento_adjunto_id::text AS carga_id
+    const { rows } = await pool.query<{
+      autorizado: boolean;
+      carga_id?: string | null;
+      expediente_id: string | null;
+      es_solicitante: boolean;
+    }>(
+      `SELECT true AS autorizado, d.documento_adjunto_id::text AS carga_id,
+              e.expediente_id::text AS expediente_id, (e.solicitante_id = $4) AS es_solicitante
          FROM sigd_doc.documento_adjunto d
          JOIN sigd_tra.expediente e USING(expediente_id)
         WHERE d.s3_bucket=$1 AND d.s3_key=$2
           AND (e.solicitante_id=$4 OR $5::boolean)
        UNION ALL
-       SELECT true AS autorizado,
-              (SELECT c.carga_id::text
-                 FROM sigd_doc.carga_documento c
-                WHERE c.s3_bucket=$1 AND c.s3_key=$2
-                LIMIT 1) AS carga_id
+       SELECT true AS autorizado, c.carga_id::text AS carga_id,
+              c.expediente_id::text AS expediente_id, true AS es_solicitante
          FROM sigd_auth.notificacion_casilla n
+         JOIN sigd_doc.carga_documento c ON c.s3_bucket=$1 AND c.s3_key=$2
         WHERE n.usuario_id=$3
           AND n.documento_url='s3://' || $1 || '/' || $2
-        LIMIT 1`,
+          AND c.estado IN ('CONFIRMADO', 'VINCULADO')
+       UNION ALL
+       SELECT true AS autorizado, NULL::text AS carga_id,
+              NULL::text AS expediente_id, true AS es_solicitante
+         FROM sigd_auth.notificacion_casilla n
+         JOIN sigd_doc.firma_digital_documento f
+           ON f.s3_bucket = $1 AND f.s3_key = $2
+        WHERE n.usuario_id = $3
+          AND n.documento_url = 's3://' || $1 || '/' || $2
+       ORDER BY es_solicitante DESC
+       LIMIT 1`,
       [bucket, key, cuenta.id_usuario, cuenta.id_persona, cuenta.permisos.includes('EXPEDIENTE_LEER')],
     );
-    if (!rows[0]) throw new NotFoundError();
+    const archivo = rows[0];
+    if (!archivo) throw new NotFoundError();
+    if (archivo.expediente_id && !archivo.es_solicitante) {
+      if (!cuenta.permisos.includes('EXPEDIENTE_LEER')) throw new ForbiddenError();
+      await verificarAccesoExpediente(pool, cuenta.id_usuario, archivo.expediente_id, cuenta.roles[0]);
+    }
 
     const downloadUrl =
-      bucket === PG_STORAGE_BUCKET && rows[0].carga_id
-        ? construirUrlDescargaPg(req, cuenta.id_usuario, rows[0].carga_id, config.presignExpirationSegundos)
+      bucket === PG_STORAGE_BUCKET && archivo.carga_id
+        ? construirUrlDescargaPg(req, cuenta.id_usuario, cuenta.roles[0], archivo.carga_id, config.presignExpirationSegundos)
         : generarUrlPresigned(key, { ...configPublica, bucket }, { metodo: 'GET' });
 
     res.json({
@@ -530,6 +586,7 @@ export function crearRouterStorage(pool: Pool): Router {
     );
     const carga = metaRes.rows[0];
     if (!carga) throw new NotFoundError({ detail: 'Documento no encontrado.' });
+    await verificarAccesoCargaFirmada(pool, cargaId, claims.sub, claims.rolActivo);
 
     const totalBytes = Number(carga.tamano_bytes);
     const chunkRes = await pool.query<FilaChunk>(
@@ -594,6 +651,7 @@ export function crearRouterStorage(pool: Pool): Router {
     if (!sig) throw new UnauthorizedError({ detail: 'Firma temporal requerida.' });
     const claims = verificarTokenDescargaStorage(sig);
     if (claims.resource !== cargaId) throw new ForbiddenError();
+    await verificarAccesoCargaFirmada(pool, cargaId, claims.sub, claims.rolActivo);
 
     const metaRes = await pool.query<{
       carga_id: string;
@@ -626,6 +684,7 @@ export function crearRouterStorage(pool: Pool): Router {
     if (!sig) throw new UnauthorizedError({ detail: 'Firma temporal requerida.' });
     const claims = verificarTokenDescargaStorage(sig);
     if (claims.resource !== cargaId) throw new ForbiddenError();
+    await verificarAccesoCargaFirmada(pool, cargaId, claims.sub, claims.rolActivo);
 
     const chunkRes = await pool.query<{ datos: Buffer }>(
       `SELECT ch.datos

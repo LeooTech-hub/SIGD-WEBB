@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { Download, LoaderCircle } from 'lucide-react';
+import { useAuthStore } from '../../stores/authStore';
 type Actuacion={movimientoId:string;secuencia:string;fechaHora:string;evento:string;estadoAnterior:string;estadoNuevo:string};
 type Documento={id:string;nombreArchivo:string;tamanoBytes?:number;sha256?:string;downloadUrl:string};
 function DescargarPdf({documento}: {documento:Documento}) {
@@ -33,6 +34,7 @@ function DescargarPdf({documento}: {documento:Documento}) {
 }
 export default function SeguimientoLocalPage(){
  const {id}=useParams();const [items,setItems]=useState<Actuacion[]>([]),[error,setError]=useState('');
+ const versionSesion=useAuthStore(s=>s.versionSesion);
  const [detalle,setDetalle]=useState<{cut:string;asunto:string;estadoActual:string}|null>(null);
  const [documentos,setDocumentos]=useState<Documento[]>([]);
  useEffect(()=>{let vigente=true;Promise.all([
@@ -40,7 +42,7 @@ export default function SeguimientoLocalPage(){
   apiClient.get(`/api/v1/expedientes/${id}`),
   apiClient.get(`/api/v1/expedientes/${id}/documentos`),
  ]).then(([trace,exp,docs])=>{if(vigente){setItems(trace.data.actuaciones);setDetalle(exp.data);setDocumentos(docs.data);}})
- .catch(e=>{if(vigente)setError(e.message);});return ()=>{vigente=false;};},[id]);
+ .catch(e=>{if(vigente)setError(e.message);});return ()=>{vigente=false;};},[id,versionSesion]);
  return <main className="max-w-3xl mx-auto p-4 sm:p-8"><h1 className="text-2xl font-bold">Trazabilidad del expediente</h1>
   {detalle&&<section><h2>{detalle.cut}</h2><p>{detalle.asunto}</p><p>Estado: {detalle.estadoActual}</p></section>}
   <ul aria-label="Documentos adjuntos" className="my-5 space-y-3">{documentos.map(d=><DescargarPdf key={d.id} documento={d}/>)}</ul>

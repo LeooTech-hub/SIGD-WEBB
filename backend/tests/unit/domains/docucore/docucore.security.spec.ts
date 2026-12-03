@@ -17,7 +17,7 @@ describe('autorización DocuCore por expediente (SEC-02)', () => {
     const pool = crearPool([{ rows: [], rowCount: 0 }]);
 
     await expect(
-      verificarAccesoExpediente(pool, USUARIO_ID, EXPEDIENTE_ID),
+      verificarAccesoExpediente(pool, USUARIO_ID, EXPEDIENTE_ID, 'TESORERO'),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -28,7 +28,7 @@ describe('autorización DocuCore por expediente (SEC-02)', () => {
     ]);
 
     await expect(
-      verificarAccesoExpediente(pool, USUARIO_ID, EXPEDIENTE_ID),
+      verificarAccesoExpediente(pool, USUARIO_ID, EXPEDIENTE_ID, 'TESORERO'),
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
@@ -39,7 +39,7 @@ describe('autorización DocuCore por expediente (SEC-02)', () => {
     ]);
 
     await expect(
-      verificarAccesoExpediente(pool, USUARIO_ID, EXPEDIENTE_ID),
+      verificarAccesoExpediente(pool, USUARIO_ID, EXPEDIENTE_ID, 'TESORERO'),
     ).resolves.toBeUndefined();
   });
 });

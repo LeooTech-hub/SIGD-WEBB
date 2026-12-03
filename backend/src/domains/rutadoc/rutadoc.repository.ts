@@ -25,6 +25,7 @@ interface FilaDetalle extends FilaBandeja {
 }
 
 export interface RepositorioRutaDoc {
+  areaDentroDeAlcance(areaId: string, areaPath: string): Promise<boolean>;
   listar(filtros: FiltrosRutaDoc, estados: readonly EstadoRutaDoc[], posicion: PosicionCursor | null): Promise<{
     elementos: ExpedienteResumen[];
     porEstado: Partial<Record<EstadoRutaDoc, number>>;
@@ -42,15 +43,24 @@ const BASE = `
 
 const FILTROS = `
   WHERE ($1::text IS NULL OR position(lower($1::text) in lower(e.codigo_expediente || ' ' || t.asunto)) > 0)
-    AND ($2::text IS NULL OR ultimo.area_actual_id = $2::text)
+    AND ($2::text IS NULL OR COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $2::text)
     AND ($3::date IS NULL OR e.fecha_radicacion >= ($3::date::timestamp AT TIME ZONE 'UTC'))
-    AND ($4::date IS NULL OR e.fecha_radicacion < (($4::date + 1)::timestamp AT TIME ZONE 'UTC'))`;
+    AND ($4::date IS NULL OR e.fecha_radicacion < (($4::date + 1)::timestamp AT TIME ZONE 'UTC'))
+    AND (
+      $9::text = 'GLOBAL'
+      OR ($9::text = 'AREA' AND $10::uuid IS NOT NULL AND COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $10::uuid::text)
+      OR ($9::text = 'SUBAREAS' AND $11::text IS NOT NULL AND EXISTS (
+        SELECT 1 FROM sigd_org.area area_expediente
+         WHERE area_expediente.area_id::text = COALESCE(ultimo.area_actual_id, e.area_destino_id::text)
+           AND area_expediente.path <@ $11::ltree
+      ))
+    )`;
 
 export const SQL_LISTAR_RUTADOC = `
   SELECT e.expediente_id::text AS id_expediente, e.codigo_expediente AS cut, t.asunto,
          e.fecha_radicacion AS fecha_radicacion,
          COALESCE(ultimo.estado_nuevo, 'REGISTRADO') AS estado_actual,
-         ultimo.area_actual_id
+         COALESCE(ultimo.area_actual_id, e.area_destino_id::text) AS area_actual_id
   ${BASE} ${FILTROS}
     AND COALESCE(ultimo.estado_nuevo, 'REGISTRADO') = ANY($5::text[])
     AND ($6::timestamptz IS NULL OR
@@ -70,7 +80,22 @@ const COLUMNAS_CONTEO = `
   count(*) FILTER (WHERE ultimo.estado_nuevo = 'RESUELTO')::integer AS "RESUELTO",
   count(*) FILTER (WHERE ultimo.estado_nuevo = 'ARCHIVADO')::integer AS "ARCHIVADO"`;
 
-export const SQL_CONTADORES_RUTADOC = `SELECT ${COLUMNAS_CONTEO} ${BASE} ${FILTROS}`;
+const FILTROS_CONTEO = `
+  WHERE ($1::text IS NULL OR position(lower($1::text) in lower(e.codigo_expediente || ' ' || t.asunto)) > 0)
+    AND ($2::text IS NULL OR COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $2::text)
+    AND ($3::date IS NULL OR e.fecha_radicacion >= ($3::date::timestamp AT TIME ZONE 'UTC'))
+    AND ($4::date IS NULL OR e.fecha_radicacion < (($4::date + 1)::timestamp AT TIME ZONE 'UTC'))
+    AND (
+      $5::text = 'GLOBAL'
+      OR ($5::text = 'AREA' AND $6::uuid IS NOT NULL AND COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $6::uuid::text)
+      OR ($5::text = 'SUBAREAS' AND $7::text IS NOT NULL AND EXISTS (
+        SELECT 1 FROM sigd_org.area area_expediente
+         WHERE area_expediente.area_id::text = COALESCE(ultimo.area_actual_id, e.area_destino_id::text)
+           AND area_expediente.path <@ $7::ltree
+      ))
+    )`;
+
+export const SQL_CONTADORES_RUTADOC = `SELECT ${COLUMNAS_CONTEO} ${BASE} ${FILTROS_CONTEO}`;
 
 // Sin término no se necesita unir 50 000 filas de trámite sólo para contar.
 export const SQL_CONTADORES_SIN_TERMINO_RUTADOC = `
@@ -78,7 +103,25 @@ export const SQL_CONTADORES_SIN_TERMINO_RUTADOC = `
   FROM sigd_tra.expediente e
   LEFT JOIN sigd_rut.estado_actual_expediente ultimo ON ultimo.expediente_id = e.expediente_id
   WHERE $1::text IS NULL
-    AND ($2::text IS NULL OR ultimo.area_actual_id = $2::text)
+    AND ($2::text IS NULL OR COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $2::text)
+    AND ($3::date IS NULL OR e.fecha_radicacion >= ($3::date::timestamp AT TIME ZONE 'UTC'))
+    AND ($4::date IS NULL OR e.fecha_radicacion < (($4::date + 1)::timestamp AT TIME ZONE 'UTC'))
+    AND (
+      $5::text = 'GLOBAL'
+      OR ($5::text = 'AREA' AND $6::uuid IS NOT NULL AND COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $6::uuid::text)
+      OR ($5::text = 'SUBAREAS' AND $7::text IS NOT NULL AND EXISTS (
+        SELECT 1 FROM sigd_org.area area_expediente
+         WHERE area_expediente.area_id::text = COALESCE(ultimo.area_actual_id, e.area_destino_id::text)
+           AND area_expediente.path <@ $7::ltree
+      ))
+    )`;
+
+export const SQL_CONTADORES_GLOBAL_SIN_TERMINO_RUTADOC = `
+  SELECT ${COLUMNAS_CONTEO}
+  FROM sigd_tra.expediente e
+  LEFT JOIN sigd_rut.estado_actual_expediente ultimo ON ultimo.expediente_id = e.expediente_id
+  WHERE $1::text IS NULL
+    AND ($2::text IS NULL OR COALESCE(ultimo.area_actual_id, e.area_destino_id::text) = $2::text)
     AND ($3::date IS NULL OR e.fecha_radicacion >= ($3::date::timestamp AT TIME ZONE 'UTC'))
     AND ($4::date IS NULL OR e.fecha_radicacion < (($4::date + 1)::timestamp AT TIME ZONE 'UTC'))`;
 
@@ -111,7 +154,7 @@ export const SQL_BANDEJA_LOCAL_RUTADOC = `
              'EN_TRAMITE', q."EN_REVISION" + q."OBSERVADO" + q."SUBSANADO",
              'DERIVADOS', q."DERIVADO", 'POR_FIRMAR', q."EN_FIRMA",
              'ATENDIDOS', q."RESUELTO", 'ARCHIVADOS', q."ARCHIVADO")
-             FROM (${SQL_CONTADORES_SIN_TERMINO_RUTADOC}) q)
+             FROM (${SQL_CONTADORES_GLOBAL_SIN_TERMINO_RUTADOC}) q)
          END AS contadores`;
 
 function mapearResumen(fila: FilaBandeja): ExpedienteResumen {
@@ -128,13 +171,29 @@ function mapearResumen(fila: FilaBandeja): ExpedienteResumen {
 export class RepositorioPostgresRutaDoc implements RepositorioRutaDoc {
   constructor(private readonly pool: Pool) {}
 
+  async areaDentroDeAlcance(areaId: string, areaPath: string): Promise<boolean> {
+    const resultado = await this.pool.query<{ autorizado: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM sigd_org.area
+          WHERE area_id = $1::uuid AND path <@ $2::ltree
+       ) AS autorizado`,
+      [areaId, areaPath],
+    );
+    return resultado.rows[0]?.autorizado === true;
+  }
+
   async listar(filtros: FiltrosRutaDoc, estados: readonly EstadoRutaDoc[], posicion: PosicionCursor | null) {
+    const alcance = filtros.alcanceActor ?? 'AREA';
+    const areaActorId = filtros.areaActorId ?? null;
+    const areaActorPath = filtros.areaActorPath ?? null;
     const comunes = [filtros.terminoBusqueda ?? null, filtros.areaId ?? null,
       filtros.fechaDesde ?? null, filtros.fechaHasta ?? null];
     const parametros = [...comunes, [...estados], posicion?.fechaRadicacion ?? null,
-      posicion?.idExpediente ?? null, filtros.limite + 1];
+      posicion?.idExpediente ?? null, filtros.limite + 1,
+      alcance, areaActorId, areaActorPath];
+    const parametrosConteo = [...comunes, alcance, areaActorId, areaActorPath];
     const sinFiltros = !filtros.terminoBusqueda && !filtros.areaId &&
-      !filtros.fechaDesde && !filtros.fechaHasta;
+      !filtros.fechaDesde && !filtros.fechaHasta && alcance === 'GLOBAL';
     if (sinFiltros) {
       const consulta = await this.pool.query<FilaBandejaConContadores>(SQL_BANDEJA_LOCAL_RUTADOC, parametros);
       const fila = consulta.rows[0];
@@ -147,7 +206,8 @@ export class RepositorioPostgresRutaDoc implements RepositorioRutaDoc {
       await cliente.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const listado = await cliente.query<FilaBandeja>(SQL_LISTAR_RUTADOC, parametros);
       const conteos = await cliente.query<Partial<Record<EstadoRutaDoc, number>>>(
-        filtros.terminoBusqueda ? SQL_CONTADORES_RUTADOC : SQL_CONTADORES_SIN_TERMINO_RUTADOC, comunes);
+        filtros.terminoBusqueda ? SQL_CONTADORES_RUTADOC : SQL_CONTADORES_SIN_TERMINO_RUTADOC,
+        parametrosConteo);
       await cliente.query('COMMIT');
       return {
         elementos: listado.rows.map(mapearResumen),
@@ -166,7 +226,7 @@ export class RepositorioPostgresRutaDoc implements RepositorioRutaDoc {
       SELECT e.expediente_id::text AS id_expediente, e.codigo_expediente AS cut, t.asunto,
              e.fecha_radicacion AS fecha_radicacion,
              COALESCE(ultimo.estado_nuevo, 'REGISTRADO') AS estado_actual,
-             ultimo.area_actual_id,
+             COALESCE(ultimo.area_actual_id, e.area_destino_id::text) AS area_actual_id,
              e.solicitante_id::text AS solicitante_id,
              ultimo.id_movimiento::text, ultimo.evento, ultimo.fecha_hora,
              ultimo.usuario_operador_id::text

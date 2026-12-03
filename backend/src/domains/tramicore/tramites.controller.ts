@@ -74,7 +74,7 @@ export function crearRouterTramites(
   // Roles canónicos existentes. La sesión y el perfil activo se revalidan en BD.
   async function operadorVentanilla(req: Request) {
     const cuenta = await cuentaActual(pool, req);
-    if (!cuenta.roles.some((rol: string) => rol === 'MESA_PARTES' || rol === 'SUPER_ADMIN')) {
+    if (!cuenta.permisos.includes('tramite:recibir')) {
       throw new ForbiddenError();
     }
     setUsuarioId(cuenta.id_usuario);

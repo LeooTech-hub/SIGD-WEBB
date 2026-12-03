@@ -32,11 +32,11 @@ import {
   UnauthorizedError,
 } from "../../shared/domain/errors/index.js";
 import {
-  obtenerRolesActivos,
   requerirRolActivo,
   ROLES_DOCUCORE,
   verificarAccesoExpediente,
   verificarDocumentoDeExpediente,
+  verificarPermisoActivo,
 } from "./docucore.security.js";
 import { ErrorFirma } from "./firma.errors.js";
 import type { ServicioFirmaService, SolicitudInvocarRefirma } from "./firma.service.js";
@@ -146,9 +146,10 @@ export function crearFirmaRouter(servicio: ServicioFirmaService, pool: Pool): Ro
         }).parse(req.body);
         const cuenta = req.cuentaActual;
         if (!cuenta) throw new UnauthorizedError({ detail: "Autenticación requerida." });
+        await verificarPermisoActivo(pool, cuenta.idUsuario, cuenta.roles[0], 'FIRMA_FIRMAR');
 
         // SEC-02: la facultad y el estado de la resolución se consultan en cada invocación.
-        await verificarAccesoExpediente(pool, cuenta.idUsuario, datos.expedienteId);
+        await verificarAccesoExpediente(pool, cuenta.idUsuario, datos.expedienteId, cuenta.roles[0]);
         if (datos.documentoId) {
           await verificarDocumentoDeExpediente(pool, datos.documentoId, datos.expedienteId);
         }
@@ -169,7 +170,7 @@ export function crearFirmaRouter(servicio: ServicioFirmaService, pool: Pool): Ro
           });
         }
 
-        const rolesActivos = await obtenerRolesActivos(pool, cuenta.idUsuario);
+        const rolesActivos = [cuenta.roles[0]];
         const facultad = await verificarFacultadFirma(pool, cuenta.idUsuario, rolesActivos);
         if (
           !facultad.puedeFirmar ||
@@ -190,7 +191,7 @@ export function crearFirmaRouter(servicio: ServicioFirmaService, pool: Pool): Ro
         };
         solicitud.usuarioId = cuenta.idUsuario;
         solicitud.expedienteId = datos.expedienteId;
-        solicitud.tokenDescarga = firmarTokenDescargaDocuCore(cuenta.idUsuario, datos.expedienteId);
+        solicitud.tokenDescarga = firmarTokenDescargaDocuCore(cuenta.idUsuario, datos.expedienteId, cuenta.roles[0]);
 
         const resultado = await servicio.invocarRefirma(solicitud);
         res.status(200).json(resultado);
@@ -251,7 +252,7 @@ export function crearFirmaRouter(servicio: ServicioFirmaService, pool: Pool): Ro
       }
       const claims = verificarTokenDescargaDocuCore(jwt);
       const expedienteId = claims.resource;
-      await verificarAccesoExpediente(pool, claims.sub, expedienteId);
+      await verificarAccesoExpediente(pool, claims.sub, expedienteId, claims.rolActivo);
 
       const documento = await servicio.descargarDocumento(documentoId, token, {
         usuarioId: claims.sub,

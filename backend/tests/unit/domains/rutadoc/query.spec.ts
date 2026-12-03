@@ -6,7 +6,11 @@ import { codificarCursor, decodificarCursor } from '../../../../src/domains/ruta
 import { filtrosSchema, idSchema } from '../../../../src/domains/rutadoc/rutadoc.schemas.js';
 import type { RepositorioRutaDoc } from '../../../../src/domains/rutadoc/rutadoc.repository.js';
 
-const actor: ActorRutaDoc = { id: 'operador-1', roles: ['MESA_PARTES'], puedeVerExpediente: () => true };
+const actor: ActorRutaDoc = {
+  id: 'operador-1', roles: ['MESA_PARTES'], permisos: ['EXPEDIENTE_LEER'], alcance: 'AREA',
+  unidadOrganicaId: '00000000-0000-4000-8000-000000000020', unidadOrganicaCodigo: 'MESA_PARTES',
+  puedeVerExpediente: () => true,
+};
 const filtros: FiltrosRutaDoc = { pestana: 'PENDIENTES', limite: 20 };
 
 const fila: ExpedienteResumen = {
@@ -16,6 +20,7 @@ const fila: ExpedienteResumen = {
 
 function repositorioSimulado(): RepositorioRutaDoc {
   return {
+    areaDentroDeAlcance: vi.fn().mockResolvedValue(true),
     listar: vi.fn().mockResolvedValue({ elementos: [fila], porEstado: { REGISTRADO: 1 } }),
     obtener: vi.fn().mockResolvedValue({ ...fila, solicitanteId: '4', resumenDocumentos: null, ultimoMovimiento: null, sla: null }),
   };

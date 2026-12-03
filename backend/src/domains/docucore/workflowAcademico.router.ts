@@ -201,8 +201,7 @@ export function crearRouterWorkflowAcademico(pool: Pool): Router {
     const cliente = await pool.connect();
     try {
       const cuenta = res.locals.cuenta as { roles: string[]; permisos: string[] };
-      if (!cuenta.roles.some((rol) => ['SUPER_ADMIN', 'DIRECTOR', 'DOCENTE'].includes(rol)) &&
-          !cuenta.permisos.includes('EXPEDIENTE_RESOLVER')) {
+      if (!cuenta.permisos.includes('EXPEDIENTE_RESOLVER')) {
         throw new ForbiddenError({ message: 'El rol actual no puede operar workflows académicos.' });
       }
       const id = Number(req.params.id);

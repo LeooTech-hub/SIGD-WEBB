@@ -19,6 +19,9 @@ export function huellaFiltros(filtros: FiltrosRutaDoc): string {
     areaId: filtros.areaId ?? null,
     fechaDesde: filtros.fechaDesde ?? null,
     fechaHasta: filtros.fechaHasta ?? null,
+    alcanceActor: filtros.alcanceActor ?? null,
+    areaActorId: filtros.areaActorId ?? null,
+    areaActorPath: filtros.areaActorPath ?? null,
   })).digest('hex');
 }
 

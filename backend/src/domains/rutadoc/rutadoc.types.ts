@@ -12,6 +12,7 @@ export const ESTADOS_POR_PESTANA = Object.freeze({
 
 export type PestanaRutaDoc = keyof typeof ESTADOS_POR_PESTANA;
 export type ContadoresRutaDoc = Record<PestanaRutaDoc, number>;
+export type AlcanceRutaDoc = 'AREA' | 'SUBAREAS' | 'GLOBAL';
 
 export interface FiltrosRutaDoc {
   pestana: PestanaRutaDoc;
@@ -21,6 +22,10 @@ export interface FiltrosRutaDoc {
   fechaDesde?: string;
   fechaHasta?: string;
   cursor?: string;
+  /** Ámbito añadido por el servidor a partir del perfil autenticado. */
+  alcanceActor?: AlcanceRutaDoc;
+  areaActorId?: string | null;
+  areaActorPath?: string | null;
 }
 
 export interface PosicionCursor {
@@ -67,8 +72,14 @@ export interface ActorRutaDoc {
   roles: readonly string[];
   /** Permisos vigentes resueltos desde PostgreSQL para el perfil activo. */
   permisos?: readonly string[];
+  /** Alcance y unidad del perfil activo, nunca valores enviados por el cliente. */
+  alcance?: AlcanceRutaDoc;
   /** Unidad derivada por el proveedor de identidad verificado, si está disponible. */
   unidadOrganicaId?: string | null;
+  unidadOrganicaCodigo?: string | null;
+  unidadOrganicaPath?: string | null;
   /** La visibilidad fina queda a cargo del proveedor de autenticación. */
   puedeVerExpediente?: (idExpediente: string) => boolean | Promise<boolean>;
+  /** Derecho del administrado dueño a presentar una subsanación de su expediente. */
+  puedeSubsanarComoSolicitante?: (idExpediente: string) => boolean | Promise<boolean>;
 }

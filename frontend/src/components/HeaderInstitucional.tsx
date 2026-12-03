@@ -21,7 +21,7 @@ import { PERMISOS, tienePermiso } from "../auth/permissions";
 const NAVEGACION = [
   { etiqueta: "Inicio", ruta: "/", icono: Home, exacta: true },
   { etiqueta: "Consulta", ruta: "/consulta", icono: Search, exacta: false },
-  { etiqueta: "Trámites", ruta: "/tramite", icono: FileInput, exacta: false },
+  { etiqueta: "Registrar trámite", ruta: "/tramite", icono: FileInput, exacta: false },
   { etiqueta: "Expedientes", ruta: "/expedientes", icono: Archive, exacta: false, permiso: "EXPEDIENTE_LEER" },
   { etiqueta: "Tesorería", ruta: "/tesoreria", icono: ReceiptText, exacta: false, permiso: PERMISOS.TESORERIA_LEER },
   { etiqueta: "Casilla", ruta: "/casilla", icono: Inbox, exacta: false },

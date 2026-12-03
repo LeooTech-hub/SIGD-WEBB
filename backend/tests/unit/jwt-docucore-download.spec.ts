@@ -11,6 +11,7 @@ describe('JWT de descarga DocuCore', () => {
     const token = firmarTokenDescargaDocuCore(
       '00000000-0000-4000-8000-000000000001',
       '00000000-0000-4000-8000-000000000002',
+      'DIRECTOR',
     );
 
     const claims = verificarTokenDescargaDocuCore(token);

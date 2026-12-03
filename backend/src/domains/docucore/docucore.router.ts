@@ -71,10 +71,11 @@ export function crearRouterDocuCore(pool: Pool): Router {
         const expedienteId = validarIdExpediente(idParam.trim());
         const datos = foliacionSchema.parse(req.body);
         const usuarioId = req.cuentaActual?.idUsuario;
-        if (!usuarioId) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
+        const rolActivo = req.cuentaActual?.roles[0];
+        if (!usuarioId || !rolActivo) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
 
         // SEC-02: el rol vigente y el acceso al expediente se validan antes de foliar.
-        await verificarAccesoExpediente(pool, usuarioId, expedienteId);
+        await verificarAccesoExpediente(pool, usuarioId, expedienteId, rolActivo);
         await verificarDocumentoDeExpediente(pool, datos.documento_id, expedienteId);
 
         const cliente = await pool.connect();
