@@ -19,7 +19,6 @@ export default function UsuariosPage() {
   const [mensaje, setMensaje] = useState("");
   const [errorServidor, setErrorServidor] = useState("");
   const [creando, setCreando] = useState(false);
-  const [creandoTesoreria, setCreandoTesoreria] = useState(false);
   const usuarioAutenticado = useAuthStore((state) => state.usuario);
   const puedeGestionar = !usuarioAutenticado || tienePermiso(usuarioAutenticado.permisos, PERMISOS.USUARIOS_GESTIONAR);
 
@@ -48,6 +47,7 @@ export default function UsuariosPage() {
     error,
     guardarPendiente,
     catalogos,
+    catalogosInstitucionales,
   } = useUsuariosAdmin();
 
   async function guardar(usuarioActualizado: Parameters<typeof actualizarUsuario>[0]) {
@@ -105,10 +105,13 @@ export default function UsuariosPage() {
             Búsqueda en tiempo real y filtro por estado operativo.
           </p>
           {puedeGestionar && (
-            <>
-              <button type="button" onClick={() => setCreando(true)} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Registrar usuario</button>
-              <button type="button" onClick={() => setCreandoTesoreria(true)} className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Registrar usuario Tesorería</button>
-            </>
+            <button
+              type="button"
+              onClick={() => setCreando(true)}
+              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+            >
+              Registrar usuario
+            </button>
           )}
           {isFetching && !isLoading && (
             <span
@@ -298,7 +301,14 @@ export default function UsuariosPage() {
                       <td className="px-6 py-4 text-sm text-slate-600">
                         {usuario.cargo}
                       </td>
-                      <td className="px-6 py-4 text-sm">{usuario.roles.map((rol) => rol.nombre).join(", ") || usuario.rol}</td>
+                      <td className="px-6 py-4 text-sm">
+                        <span>{usuario.roles.map((rol) => rol.nombre).join(", ") || usuario.rol}</span>
+                        {usuario.alcance && (
+                          <span className="ml-2 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                            {usuario.alcance}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-6 py-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${estiloEstado(
@@ -380,6 +390,7 @@ export default function UsuariosPage() {
           areas={catalogos.areas}
           cargos={catalogos.cargos}
           roles={catalogos.roles}
+          catalogosInstitucionales={catalogosInstitucionales}
           onClose={() => {
             setMensaje("");
             setUsuarioEditando(null);
@@ -394,14 +405,18 @@ export default function UsuariosPage() {
           }}
         />
       )}
-      {(creando || creandoTesoreria) && (
-        <UserCreateModal perfil={creandoTesoreria ? "tesoreria" : undefined} areas={catalogos.areas} cargos={catalogos.cargos} roles={catalogos.roles}
-          onClose={() => { setCreando(false); setCreandoTesoreria(false); }} onSave={async (datos) => {
+      {creando && (
+        <UserCreateModal
+          areas={catalogos.areas}
+          cargos={catalogos.cargos}
+          roles={catalogos.roles}
+          catalogosInstitucionales={catalogosInstitucionales}
+          onClose={() => setCreando(false)}
+          onSave={async (datos) => {
             setErrorServidor("");
             try {
               await crearUsuario(datos);
               setCreando(false);
-              setCreandoTesoreria(false);
               setMensaje("El usuario fue registrado correctamente y ya puede iniciar sesión.");
             } catch (error) {
               setMensaje("");
@@ -409,7 +424,8 @@ export default function UsuariosPage() {
               setErrorServidor(detalle || "No se pudo registrar el usuario. Verifique duplicados y datos obligatorios.");
               throw error;
             }
-          }} />
+          }}
+        />
       )}
     </main>
   );

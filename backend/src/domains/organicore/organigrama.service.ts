@@ -24,8 +24,15 @@ const PROYECCION = `area_id AS id, codigo, nombre, area_padre_id AS "padreId",
   path::text AS path, nivel, vigente`;
 
 function traducirError(error: unknown): never {
-  const postgres = error as { code?: string };
-  if (postgres.code === '23505') throw new ConflictError({ message: 'Ya existe un área con el mismo código.' });
+  const postgres = error as { code?: string; constraint?: string };
+  if (postgres.code === '23505') {
+    const porNombre = String(postgres.constraint ?? '').includes('nombre');
+    throw new ConflictError({
+      message: porNombre
+        ? 'Ya existe un área activa con el mismo nombre.'
+        : 'Ya existe un área con el mismo código.',
+    });
+  }
   if (postgres.code === '23503') {
     throw new DomainError({ code: 'AREA_PADRE_INVALIDA', message: 'El área padre indicada no existe.' });
   }
@@ -98,6 +105,14 @@ export class OrganigramaService {
         [codigo, nombre, dto.padreId],
       );
       const creada = rows[0];
+      await cliente.query(
+        `INSERT INTO sigd_org.area_cargo (area_id, cargo_id, es_titular, vigente)
+         SELECT $1, cargo_id, FALSE, TRUE
+           FROM sigd_org.cargo
+          WHERE codigo = 'ESPECIALISTA' AND vigente = TRUE
+         ON CONFLICT (area_id, cargo_id) DO NOTHING`,
+        [creada.id],
+      );
       await registrarMutacion(cliente, {
         esquema: 'sigd_org',
         tabla: 'area',

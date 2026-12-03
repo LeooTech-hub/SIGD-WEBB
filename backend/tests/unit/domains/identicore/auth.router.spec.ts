@@ -18,7 +18,7 @@ function crearPool(rolesIniciales: Array<{ rol_codigo: string; permiso_codigo: s
     if (sql.includes('SELECT DISTINCT ps.codigo AS permiso_codigo')) {
       return { rows: roles.filter((rol) => rol.permiso_codigo !== null), rowCount: roles.length };
     }
-    if (sql.includes('FROM sigd_auth.cuenta_usuario c') && sql.includes('password_hash')) {
+    if (sql.includes('FROM sigd_auth.cuenta_usuario c') && sql.includes('lower(c.usuario)')) {
       return { rows: params[0] === cuenta.usuario || params[0] === cuenta.correo ? [cuenta] : [], rowCount: 1 };
     }
     if (sql.includes('FROM sigd_org.usuario_rol ur')) return { rows: roles, rowCount: roles.length };
@@ -195,5 +195,20 @@ describe('Auth Router — perfiles institucionales activos', () => {
       .send({ refreshToken: login.body.refreshToken })).status).toBe(200);
     expect((await request(app).get('/api/v1/admin/roles-permisos')
       .set('Authorization', `Bearer ${token}`)).status).toBe(401);
+  });
+
+  it('permite cambiar la contraseña inicial y limpia requiereCambioPassword', async () => {
+    const { pool, query } = crearPool([{ rol_codigo: 'ESPECIALISTA', permiso_codigo: 'EXPEDIENTE_LEER' }]);
+    const app = construirApp(pool);
+    const login = await request(app).post('/api/v1/auth/login')
+      .send({ identificador: 'persona', password: PASSWORD });
+    expect(login.status).toBe(200);
+
+    const cambio = await request(app).post('/api/v1/auth/cambiar-password')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .send({ passwordActual: PASSWORD, passwordNueva: 'NuevaClaveSegura2026!' });
+    expect(cambio.status).toBe(200);
+    expect(cambio.body).toEqual({ ok: true, requiereCambioPassword: false });
+    expect(query.mock.calls.some(([sql]) => String(sql).includes('requiere_cambio_password = FALSE'))).toBe(true);
   });
 });

@@ -1,9 +1,14 @@
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
 
 import { registrarMutacion } from '../../audit/bitacora-auditoria.repository.js';
-import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/domain/errors/index.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
 import { Argon2Service } from '../identicore/argon2.service.js';
-import type { ActualizarUsuarioAdminDTO, CrearUsuarioAdminDTO, ListarUsuariosQuery } from './dto/usuarioAdmin.dto.js';
+import type {
+  ActualizarUsuarioAdminDTO,
+  AlcancePermiso,
+  CrearUsuarioAdminDTO,
+  ListarUsuariosQuery,
+} from './dto/usuarioAdmin.dto.js';
 
 export interface ReferenciaCatalogo { id: string; nombre: string }
 export interface UsuarioDirectorio extends QueryResultRow {
@@ -13,12 +18,16 @@ export interface UsuarioDirectorio extends QueryResultRow {
   nombres?: string | null;
   apellidos?: string | null;
   telefono?: string | null;
+  tipoDocumento?: string;
   documento: string;
   correo: string;
   area: ReferenciaCatalogo | null;
   cargo: ReferenciaCatalogo | null;
   rol: ReferenciaCatalogo | null;
   roles: ReferenciaCatalogo[];
+  alcance?: AlcancePermiso;
+  permisos?: string[];
+  requiereCambioPassword?: boolean;
   estado: 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
   ultimoAcceso: Date | null;
 }
@@ -30,16 +39,45 @@ export interface ActorAdminUsuarios {
   idUsuario?: string;
   esSuperAdmin?: boolean;
 }
+
+export interface CatalogosInstitucionalesResponse {
+  tiposDocumento: Array<{ codigo: string; descripcion: string; largo: number; requiereRuc: boolean }>;
+  areas: Array<{ id: string; codigo: string; nombre: string; padreId: string | null; path: string; nivel: number }>;
+  cargos: Array<{ id: string; codigo: string; nombre: string; descripcion: string | null }>;
+  roles: Array<{
+    id: string;
+    codigo: string;
+    nombre: string;
+    descripcion: string | null;
+    alcanceMaximo: AlcancePermiso;
+    restringidoSuperAdmin: boolean;
+    permisos: Array<{ codigo: string; nombre: string; ambito: string }>;
+  }>;
+  matrizAreaCargo: Array<{ areaId: string; cargoId: string; esTitular: boolean }>;
+  matrizCargoRol: Array<{
+    cargoId: string;
+    rolId: string;
+    esPredeterminado: boolean;
+    alcancesPermitidos: AlcancePermiso[];
+    alcancePredeterminado: AlcancePermiso;
+  }>;
+  actorEsSuperAdmin: boolean;
+}
+
 type Consultable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
 const PROYECCION_USUARIO = `
   SELECT cu.id_usuario AS id, cu.id_persona AS "idPersona",
     COALESCE(pn.nombre_completo, pj.razon_social, cu.usuario) AS nombre,
     pn.nombres, pn.apellidos, pn.telefono,
+    COALESCE(p.tipo_documento_codigo, 'DNI') AS "tipoDocumento",
     p.id_documento AS documento, cu.correo,
     CASE WHEN a.area_id IS NULL THEN NULL ELSE jsonb_build_object('id', a.area_id, 'nombre', a.nombre) END AS area,
     CASE WHEN c.cargo_id IS NULL THEN NULL ELSE jsonb_build_object('id', c.cargo_id, 'nombre', c.nombre) END AS cargo,
     roles_vigentes.roles -> 0 AS rol, roles_vigentes.roles AS roles,
+    COALESCE(roles_vigentes.alcance_efectivo, 'AREA') AS alcance,
+    COALESCE(roles_vigentes.permisos, '[]'::jsonb) AS permisos,
+    COALESCE(cu.requiere_cambio_password, FALSE) AS "requiereCambioPassword",
     CASE WHEN NOT cu.activo THEN 'INACTIVO'
       WHEN cu.bloqueado_hasta IS NOT NULL AND cu.bloqueado_hasta > now() THEN 'BLOQUEADO'
       ELSE 'ACTIVO' END AS estado,
@@ -58,9 +96,18 @@ const PROYECCION_USUARIO = `
   LEFT JOIN sigd_org.area AS a ON a.area_id = ap.area_id
   LEFT JOIN sigd_org.cargo AS c ON c.cargo_id = ap.cargo_id
   LEFT JOIN LATERAL (
-    SELECT COALESCE(jsonb_agg(jsonb_build_object('id', rs.rol_id, 'nombre', rs.nombre) ORDER BY rs.nombre), '[]'::jsonb) AS roles
+    SELECT
+      COALESCE(jsonb_agg(DISTINCT jsonb_build_object('id', rs.rol_id, 'nombre', rs.nombre)) FILTER (WHERE rs.rol_id IS NOT NULL), '[]'::jsonb) AS roles,
+      CASE
+        WHEN bool_or(relacion.alcance = 'GLOBAL') THEN 'GLOBAL'
+        WHEN bool_or(relacion.alcance = 'SUBAREAS') THEN 'SUBAREAS'
+        ELSE 'AREA'
+      END AS alcance_efectivo,
+      COALESCE(jsonb_agg(DISTINCT ps.codigo) FILTER (WHERE ps.codigo IS NOT NULL), '[]'::jsonb) AS permisos
     FROM sigd_org.usuario_rol AS relacion
     INNER JOIN sigd_org.rol_sistema AS rs ON rs.rol_id = relacion.rol_id
+    LEFT JOIN sigd_org.rol_permiso AS rp ON rp.rol_id = rs.rol_id
+    LEFT JOIN sigd_org.permiso_sistema AS ps ON ps.permiso_id = rp.permiso_id
     WHERE relacion.id_usuario = cu.id_usuario AND relacion.vigente_desde <= now()
       AND (relacion.vigente_hasta IS NULL OR relacion.vigente_hasta > now()) AND rs.vigente = TRUE
   ) AS roles_vigentes ON TRUE
@@ -69,20 +116,55 @@ const PROYECCION_USUARIO = `
 function esDuplicado(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
 }
+
+function traducirDuplicado(error: unknown): ConflictError {
+  const constraint = typeof error === 'object' && error !== null && 'constraint' in error
+    ? String((error as { constraint?: string }).constraint ?? '')
+    : '';
+  if (constraint.includes('correo')) {
+    return new ConflictError({
+      code: 'USUARIO_DUPLICADO',
+      message: 'Ya existe una cuenta institucional registrada con este correo.',
+      invalidParams: [{ name: 'correo', reason: 'Ya existe una cuenta institucional registrada con este correo.' }],
+    });
+  }
+  if (constraint.includes('persona') || constraint.includes('usuario')) {
+    return new ConflictError({
+      code: 'USUARIO_DUPLICADO',
+      message: 'El documento de identidad ya está registrado en el sistema.',
+      invalidParams: [{ name: 'numeroDocumento', reason: 'Este número de documento ya se encuentra registrado.' }],
+    });
+  }
+  return new ConflictError({ code: 'USUARIO_DUPLICADO', message: 'El documento, usuario o correo ya está registrado.' });
+}
+
 async function obtenerUsuario(db: Consultable, usuarioId: string): Promise<UsuarioDirectorio> {
   const resultado = await db.query<UsuarioDirectorio>(`${PROYECCION_USUARIO} WHERE cu.id_usuario = $1`, [usuarioId]);
   const usuario = resultado.rows[0];
   if (!usuario) throw new NotFoundError({ message: 'El usuario indicado no existe.' });
   return usuario;
 }
+
 async function validarRoles(cliente: PoolClient, rolIds: string[]): Promise<void> {
   const unicos = [...new Set(rolIds)];
   if (!unicos.length) return;
   const resultado = await cliente.query<{ rol_id: string }>(
-    'SELECT rol_id FROM sigd_org.rol_sistema WHERE rol_id = ANY($1::uuid[]) AND vigente = TRUE', [unicos],
+    'SELECT rol_id FROM sigd_org.rol_sistema WHERE rol_id = ANY($1::uuid[]) AND vigente = TRUE',
+    [unicos],
   );
   if (resultado.rows.length !== unicos.length) {
     throw new AppError({ status: 422, code: 'ROL_INVALIDO', message: 'Uno o más roles no existen o están inactivos.' });
+  }
+  const externos = await cliente.query<{ externo: number }>(
+    `SELECT 1 AS externo FROM sigd_org.rol_sistema
+      WHERE rol_id = ANY($1::uuid[]) AND (COALESCE(es_interno, TRUE) = FALSE OR codigo = 'CIUDADANO')`,
+    [unicos],
+  );
+  if (externos.rows.length > 0) {
+    throw new ValidationError({
+      message: 'El rol Ciudadano / Estudiante es exclusivo para administrados externos.',
+      invalidParams: [{ name: 'rolId', reason: 'Seleccione un rol institucional interno.' }],
+    });
   }
 }
 
@@ -158,18 +240,127 @@ async function validarAreaYCargoVigentes(
   }
 }
 
+async function validarCompatibilidadAreaCargo(
+  cliente: PoolClient,
+  areaId: string,
+  cargoId: string,
+): Promise<void> {
+  const { rows } = await cliente.query<{ valido: boolean; tiene_reglas: boolean }>(
+    `SELECT
+       EXISTS (
+         SELECT 1 FROM sigd_org.area_cargo ac
+          WHERE ac.area_id = $1 AND ac.cargo_id = $2 AND ac.vigente = TRUE
+       ) AS valido,
+       EXISTS (
+         SELECT 1 FROM sigd_org.area_cargo ac
+          WHERE ac.area_id = $1 AND ac.vigente = TRUE
+       ) AS tiene_reglas`,
+    [areaId, cargoId],
+  );
+  const regla = rows[0];
+  if (regla?.tiene_reglas && !regla.valido) {
+    throw new ValidationError({
+      message: 'El cargo seleccionado no corresponde al área orgánica elegida.',
+      invalidParams: [{
+        name: 'cargoId',
+        reason: 'El cargo seleccionado no pertenece a la unidad orgánica indicada.',
+      }],
+    });
+  }
+}
+
+async function validarCompatibilidadCargoRolYAlcance(
+  cliente: PoolClient,
+  cargoId: string,
+  rolIds: string[],
+  alcanceSolicitado: AlcancePermiso | undefined,
+  actor: ActorAdminUsuarios,
+): Promise<AlcancePermiso> {
+  if (!rolIds.length) return alcanceSolicitado ?? 'AREA';
+
+  const { rows: reglasCargo } = await cliente.query<{
+    rol_id: string;
+    alcances_permitidos: AlcancePermiso[];
+    alcance_predeterminado: AlcancePermiso;
+  }>(
+    `SELECT rol_id, alcances_permitidos, alcance_predeterminado
+       FROM sigd_org.cargo_rol
+      WHERE cargo_id = $1 AND vigente = TRUE`,
+    [cargoId],
+  );
+
+  let alcanceResuelto: AlcancePermiso = alcanceSolicitado ?? 'AREA';
+
+  if (reglasCargo.length > 0) {
+    const mapa = new Map(reglasCargo.map((r) => [r.rol_id, r]));
+    for (const rolId of rolIds) {
+      const regla = mapa.get(rolId);
+      if (!regla) {
+        throw new ValidationError({
+          message: 'El rol asignado no es compatible con el cargo institucional seleccionado.',
+          invalidParams: [{
+            name: 'rolId',
+            reason: 'El rol seleccionado no es compatible con las funciones del cargo elegido.',
+          }],
+        });
+      }
+      if (alcanceSolicitado && !regla.alcances_permitidos.includes(alcanceSolicitado)) {
+        throw new ValidationError({
+          message: `El alcance ${alcanceSolicitado} no está autorizado para el cargo y rol seleccionados.`,
+          invalidParams: [{
+            name: 'alcance',
+            reason: `Alcances permitidos para esta función: ${regla.alcances_permitidos.join(', ')}.`,
+          }],
+        });
+      }
+      if (!alcanceSolicitado) {
+        alcanceResuelto = regla.alcance_predeterminado;
+      }
+    }
+  }
+
+  const { rows: rolesMeta } = await cliente.query<{ codigo: string; alcance_maximo: AlcancePermiso }>(
+    `SELECT codigo, COALESCE(alcance_maximo, 'GLOBAL') AS alcance_maximo
+       FROM sigd_org.rol_sistema
+      WHERE rol_id = ANY($1::uuid[])`,
+    [rolIds],
+  );
+
+  const ordenAlcance: Record<AlcancePermiso, number> = { AREA: 1, SUBAREAS: 2, GLOBAL: 3 };
+  for (const r of rolesMeta) {
+    if (ordenAlcance[alcanceResuelto] > ordenAlcance[r.alcance_maximo]) {
+      throw new ValidationError({
+        message: `El alcance ${alcanceResuelto} excede el límite permitido para el rol.`,
+        invalidParams: [{
+          name: 'alcance',
+          reason: `El alcance máximo permitido para este rol es ${r.alcance_maximo}.`,
+        }],
+      });
+    }
+  }
+
+  if (alcanceResuelto === 'GLOBAL' && !actor.esSuperAdmin) {
+    const requiereSuperAdminPorAlcance = rolesMeta.some((r) => r.codigo === 'ADMINISTRADOR');
+    if (requiereSuperAdminPorAlcance) {
+      throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede otorgar alcance GLOBAL administrativo.' });
+    }
+  }
+
+  return alcanceResuelto;
+}
+
 async function resolverRolPorDefectoNoPrivilegiado(cliente: PoolClient): Promise<string> {
   const { rows } = await cliente.query<{ rol_id: string }>(
     `SELECT rol_id
        FROM sigd_org.rol_sistema
       WHERE vigente = TRUE
+        AND COALESCE(es_interno, TRUE) = TRUE
         AND codigo <> 'ADMINISTRADOR'
       ORDER BY CASE codigo
         WHEN 'ESPECIALISTA' THEN 1
         WHEN 'MESA_PARTES' THEN 2
-        WHEN 'SECRETARIO' THEN 3
-        WHEN 'CIUDADANO' THEN 4
-        ELSE 5
+        WHEN 'TESORERO' THEN 3
+        ELSE 4
       END, nombre ASC
       LIMIT 1`,
   );
@@ -184,6 +375,101 @@ async function resolverRolPorDefectoNoPrivilegiado(cliente: PoolClient): Promise
 }
 
 export function crearUsuariosAdminService(pool: Pool) {
+  async function obtenerCatalogosInstitucionales(
+    actor: ActorAdminUsuarios = { esSuperAdmin: false },
+  ): Promise<CatalogosInstitucionalesResponse> {
+    const [docsRes, areasRes, cargosRes, rolesRes, areaCargoRes, cargoRolRes] = await Promise.all([
+      pool.query<{ codigo: string; descripcion: string; largo: number; requiere_ruc: boolean }>(
+        `SELECT codigo, descripcion, largo, requiere_ruc
+           FROM sigd_auth.tipos_documento
+          WHERE vigente = TRUE AND codigo IN ('DNI', 'CE', 'PASAPORTE')
+          ORDER BY CASE codigo WHEN 'DNI' THEN 1 WHEN 'CE' THEN 2 ELSE 3 END`,
+      ),
+      pool.query<{ id: string; codigo: string; nombre: string; padreId: string | null; path: string; nivel: number }>(
+        `SELECT area_id AS id, codigo, nombre, area_padre_id AS "padreId", path::text AS path, nivel
+           FROM sigd_org.area
+          WHERE vigente = TRUE
+          ORDER BY path ASC`,
+      ),
+      pool.query<{ id: string; codigo: string; nombre: string; descripcion: string | null }>(
+        `SELECT cargo_id AS id, codigo, nombre, descripcion
+           FROM sigd_org.cargo
+          WHERE vigente = TRUE
+          ORDER BY nombre ASC`,
+      ),
+      pool.query<{
+        id: string;
+        codigo: string;
+        nombre: string;
+        descripcion: string | null;
+        alcanceMaximo: AlcancePermiso;
+        permisos: Array<{ codigo: string; nombre: string; ambito: string }>;
+      }>(
+        `SELECT r.rol_id AS id, r.codigo, r.nombre, r.descripcion,
+                COALESCE(r.alcance_maximo, 'AREA') AS "alcanceMaximo",
+                COALESCE(
+                  jsonb_agg(
+                    DISTINCT jsonb_build_object('codigo', p.codigo, 'nombre', p.nombre, 'ambito', p.ambito)
+                  ) FILTER (WHERE p.codigo IS NOT NULL),
+                  '[]'::jsonb
+                ) AS permisos
+           FROM sigd_org.rol_sistema r
+           LEFT JOIN sigd_org.rol_permiso rp ON rp.rol_id = r.rol_id
+           LEFT JOIN sigd_org.permiso_sistema p ON p.permiso_id = rp.permiso_id
+          WHERE r.vigente = TRUE
+            AND COALESCE(r.es_interno, TRUE) = TRUE
+            AND r.codigo <> 'CIUDADANO'
+          GROUP BY r.rol_id, r.codigo, r.nombre, r.descripcion, r.alcance_maximo
+          ORDER BY CASE r.codigo
+            WHEN 'MESA_PARTES' THEN 1
+            WHEN 'ESPECIALISTA' THEN 2
+            WHEN 'TESORERO' THEN 3
+            WHEN 'DIRECTOR' THEN 4
+            WHEN 'ADMINISTRADOR' THEN 5
+            ELSE 6
+          END, r.nombre ASC`,
+      ),
+      pool.query<{ areaId: string; cargoId: string; esTitular: boolean }>(
+        `SELECT area_id AS "areaId", cargo_id AS "cargoId", es_titular AS "esTitular"
+           FROM sigd_org.area_cargo
+          WHERE vigente = TRUE`,
+      ),
+      pool.query<{
+        cargoId: string;
+        rolId: string;
+        esPredeterminado: boolean;
+        alcancesPermitidos: AlcancePermiso[];
+        alcancePredeterminado: AlcancePermiso;
+      }>(
+        `SELECT cr.cargo_id AS "cargoId", cr.rol_id AS "rolId",
+                cr.es_predeterminado AS "esPredeterminado",
+                cr.alcances_permitidos AS "alcancesPermitidos",
+                cr.alcance_predeterminado AS "alcancePredeterminado"
+           FROM sigd_org.cargo_rol cr
+           JOIN sigd_org.rol_sistema r ON r.rol_id = cr.rol_id AND r.vigente = TRUE
+          WHERE cr.vigente = TRUE`,
+      ),
+    ]);
+
+    return {
+      tiposDocumento: docsRes.rows.map((d) => ({
+        codigo: d.codigo,
+        descripcion: d.descripcion,
+        largo: Number(d.largo),
+        requiereRuc: Boolean(d.requiere_ruc),
+      })),
+      areas: areasRes.rows,
+      cargos: cargosRes.rows,
+      roles: rolesRes.rows.map((r) => ({
+        ...r,
+        restringidoSuperAdmin: r.codigo === 'ADMINISTRADOR',
+      })),
+      matrizAreaCargo: areaCargoRes.rows,
+      matrizCargoRol: cargoRolRes.rows,
+      actorEsSuperAdmin: Boolean(actor.esSuperAdmin),
+    };
+  }
+
   async function listarUsuarios(filtros: ListarUsuariosQuery): Promise<ResultadoUsuariosPaginado> {
     const condiciones: string[] = [];
     const parametros: unknown[] = [];
@@ -221,7 +507,9 @@ export function crearUsuariosAdminService(pool: Pool) {
     const cliente = await pool.connect();
     try {
       const correoNormalizado = datos.correo.trim().toLowerCase();
-      const documentoNormalizado = datos.numeroDocumento.trim();
+      const documentoNormalizado = datos.numeroDocumento.trim().toUpperCase();
+      const tipoDocumento = datos.tipoDocumento ?? 'DNI';
+      const requiereCambio = datos.requiereCambioPassword ?? true;
       const passwordHash = await Argon2Service.hash(datos.passwordInicial);
       await cliente.query('BEGIN');
 
@@ -233,15 +521,34 @@ export function crearUsuariosAdminService(pool: Pool) {
         }
       }
       await validarAreaYCargoVigentes(cliente, datos.areaId, datos.cargoId);
+      await validarCompatibilidadAreaCargo(cliente, datos.areaId, datos.cargoId);
+
       const rolesAsignar = rolesSolicitados.length > 0
         ? rolesSolicitados
         : [await resolverRolPorDefectoNoPrivilegiado(cliente)];
 
+      const alcanceAsignar = await validarCompatibilidadCargoRolYAlcance(
+        cliente,
+        datos.cargoId,
+        rolesAsignar,
+        datos.alcance,
+        actor,
+      );
+
       const persona = await cliente.query<{ id_persona: string }>(
-        'INSERT INTO sigd_auth.persona (tipo, id_documento) VALUES ($1, $2) RETURNING id_persona',
-        [datos.tipo, documentoNormalizado],
+        'INSERT INTO sigd_auth.persona (tipo, id_documento, tipo_documento_codigo) VALUES ($1, $2, $3) RETURNING id_persona',
+        [datos.tipo, documentoNormalizado, tipoDocumento],
       );
       const idPersona = persona.rows[0].id_persona;
+
+      await cliente.query(
+        `INSERT INTO sigd_auth.persona_documento_historial (id_persona, id_documento, tipo_documento, origen)
+         SELECT $1, $2, td.id_tipo_documento, 'MANUAL'
+           FROM sigd_auth.tipos_documento td
+          WHERE td.codigo = $3`,
+        [idPersona, documentoNormalizado, tipoDocumento],
+      );
+
       if (datos.tipo === 'JURIDICA') {
         await cliente.query('INSERT INTO sigd_auth.persona_juridica (id_persona, razon_social) VALUES ($1, $2)', [idPersona, `${datos.nombres} ${datos.apellidos}`.trim()]);
       } else {
@@ -252,9 +559,9 @@ export function crearUsuariosAdminService(pool: Pool) {
         );
       }
       const cuenta = await cliente.query<{ id_usuario: string }>(
-        `INSERT INTO sigd_auth.cuenta_usuario (id_persona, usuario, correo, password_hash)
-         VALUES ($1, $2, $3, $4) RETURNING id_usuario`,
-        [idPersona, documentoNormalizado, correoNormalizado, passwordHash],
+        `INSERT INTO sigd_auth.cuenta_usuario (id_persona, usuario, correo, password_hash, requiere_cambio_password)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id_usuario`,
+        [idPersona, documentoNormalizado, correoNormalizado, passwordHash, requiereCambio],
       );
       const usuarioId = cuenta.rows[0].id_usuario;
       await cliente.query('INSERT INTO sigd_org.asignacion_personal (id_usuario, area_id, cargo_id) VALUES ($1, $2, $3)', [usuarioId, datos.areaId, datos.cargoId]);
@@ -269,9 +576,9 @@ export function crearUsuariosAdminService(pool: Pool) {
         [usuarioId, datos.areaId, datos.cargoId, datos.telefono?.trim() || null],
       );
       await cliente.query(
-        `INSERT INTO sigd_org.usuario_rol (id_usuario, rol_id, area_id)
-         SELECT $1, nuevo_rol, $3 FROM unnest($2::uuid[]) AS nuevo_rol`,
-        [usuarioId, rolesAsignar, datos.areaId],
+        `INSERT INTO sigd_org.usuario_rol (id_usuario, rol_id, area_id, alcance)
+         SELECT $1, nuevo_rol, $3, $4 FROM unnest($2::uuid[]) AS nuevo_rol`,
+        [usuarioId, rolesAsignar, datos.areaId, alcanceAsignar],
       );
       await registrarMutacion(cliente, {
         esquema: 'sigd_auth',
@@ -283,17 +590,20 @@ export function crearUsuariosAdminService(pool: Pool) {
           accion: 'USUARIO_CREADO',
           id_usuario: usuarioId,
           usuario: documentoNormalizado,
+          tipo_documento: tipoDocumento,
           correo: correoNormalizado,
           area_id: datos.areaId,
           cargo_id: datos.cargoId,
           rol_ids: rolesAsignar,
+          alcance: alcanceAsignar,
+          requiere_cambio_password: requiereCambio,
         },
       });
       await cliente.query('COMMIT');
       return await obtenerUsuario(pool, usuarioId);
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);
-      if (esDuplicado(error)) throw new ConflictError({ code: 'USUARIO_DUPLICADO', message: 'El documento, usuario o correo ya está registrado.' });
+      if (esDuplicado(error)) throw traducirDuplicado(error);
       throw error;
     } finally { cliente.release(); }
   }
@@ -337,13 +647,15 @@ export function crearUsuariosAdminService(pool: Pool) {
       }
       await validarAreaYCargoVigentes(cliente, datos.areaId, datos.cargoId);
       const correoNormalizado = datos.correo?.trim().toLowerCase() ?? null;
-      if (datos.correo !== undefined || datos.estado !== undefined) {
+      if (datos.correo !== undefined || datos.estado !== undefined || datos.requiereCambioPassword !== undefined) {
         await cliente.query(
           `UPDATE sigd_auth.cuenta_usuario SET correo = COALESCE($2, correo),
              activo = CASE WHEN $3::text IS NULL THEN activo WHEN $3 = 'INACTIVO' THEN FALSE ELSE TRUE END,
              bloqueado_hasta = CASE WHEN $3::text IS NULL THEN bloqueado_hasta WHEN $3 = 'BLOQUEADO' THEN 'infinity'::timestamptz ELSE NULL END,
-             intentos_fallidos = CASE WHEN $3 = 'ACTIVO' THEN 0 ELSE intentos_fallidos END WHERE id_usuario = $1`,
-          [usuarioId, correoNormalizado, datos.estado ?? null],
+             intentos_fallidos = CASE WHEN $3 = 'ACTIVO' THEN 0 ELSE intentos_fallidos END,
+             requiere_cambio_password = COALESCE($4, requiere_cambio_password)
+           WHERE id_usuario = $1`,
+          [usuarioId, correoNormalizado, datos.estado ?? null, datos.requiereCambioPassword ?? null],
         );
       }
       if (datos.nombres !== undefined || datos.apellidos !== undefined || datos.telefono !== undefined || datos.correo !== undefined) {
@@ -356,19 +668,20 @@ export function crearUsuariosAdminService(pool: Pool) {
         );
       }
       let asignacion: { area_id: string; cargo_id: string } | undefined;
-      if (datos.areaId !== undefined || datos.cargoId !== undefined || datos.rolId || datos.rolesAgregar?.length) {
+      if (datos.areaId !== undefined || datos.cargoId !== undefined || datos.rolId || datos.rolesAgregar?.length || datos.alcance !== undefined) {
         const actual = await cliente.query<{ area_id: string; cargo_id: string }>(
           `SELECT area_id, cargo_id FROM sigd_org.asignacion_personal WHERE id_usuario = $1 AND vigente_desde <= now()
            AND (vigente_hasta IS NULL OR vigente_hasta > now()) ORDER BY vigente_desde DESC LIMIT 1`, [usuarioId],
         );
         asignacion = actual.rows[0];
       }
+      const areaEfectiva = datos.areaId ?? asignacion?.area_id;
+      const cargoEfectivo = datos.cargoId ?? asignacion?.cargo_id;
       if (datos.areaId !== undefined || datos.cargoId !== undefined) {
-        const areaId = datos.areaId ?? asignacion?.area_id;
-        const cargoId = datos.cargoId ?? asignacion?.cargo_id;
-        if (!areaId || !cargoId) throw new AppError({ status: 422, code: 'ASIGNACION_INCOMPLETA', message: 'Se requieren área y cargo.' });
+        if (!areaEfectiva || !cargoEfectivo) throw new AppError({ status: 422, code: 'ASIGNACION_INCOMPLETA', message: 'Se requieren área y cargo.' });
+        await validarCompatibilidadAreaCargo(cliente, areaEfectiva, cargoEfectivo);
         await cliente.query(`UPDATE sigd_org.asignacion_personal SET vigente_hasta = now() WHERE id_usuario = $1 AND (vigente_hasta IS NULL OR vigente_hasta > now())`, [usuarioId]);
-        await cliente.query('INSERT INTO sigd_org.asignacion_personal (id_usuario, area_id, cargo_id) VALUES ($1, $2, $3)', [usuarioId, areaId, cargoId]);
+        await cliente.query('INSERT INTO sigd_org.asignacion_personal (id_usuario, area_id, cargo_id) VALUES ($1, $2, $3)', [usuarioId, areaEfectiva, cargoEfectivo]);
         await cliente.query(
           `INSERT INTO sigd_auth.perfil_usuario (id_usuario, area_id, cargo_id, telefono)
            VALUES ($1, $2, $3, $4)
@@ -377,7 +690,7 @@ export function crearUsuariosAdminService(pool: Pool) {
                  cargo_id = EXCLUDED.cargo_id,
                  telefono = COALESCE(EXCLUDED.telefono, sigd_auth.perfil_usuario.telefono),
                  actualizado_en = now()`,
-          [usuarioId, areaId, cargoId, datos.telefono ?? null],
+          [usuarioId, areaEfectiva, cargoEfectivo, datos.telefono ?? null],
         );
       } else if (datos.telefono !== undefined) {
         await cliente.query(
@@ -385,17 +698,48 @@ export function crearUsuariosAdminService(pool: Pool) {
           [usuarioId, datos.telefono],
         );
       }
+
       await validarRoles(cliente, rolesAgregar);
+      let alcanceEfectivo: AlcancePermiso | undefined = datos.alcance;
+      if (cargoEfectivo && (rolesAgregar.length > 0 || datos.alcance !== undefined)) {
+        const rolesParaValidar = rolesAgregar.length > 0
+          ? rolesAgregar
+          : (await cliente.query<{ rol_id: string }>(
+              `SELECT rol_id FROM sigd_org.usuario_rol
+                WHERE id_usuario = $1 AND vigente_desde <= now()
+                  AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
+              [usuarioId],
+            )).rows.map((r) => r.rol_id);
+        alcanceEfectivo = await validarCompatibilidadCargoRolYAlcance(
+          cliente,
+          cargoEfectivo,
+          rolesParaValidar.filter((id) => !rolesQuitar.includes(id)),
+          datos.alcance,
+          actor,
+        );
+      }
+
       if (rolesQuitar.length) {
         await cliente.query(`UPDATE sigd_org.usuario_rol SET vigente_hasta = now() WHERE id_usuario = $1 AND rol_id = ANY($2::uuid[]) AND vigente_desde <= now() AND (vigente_hasta IS NULL OR vigente_hasta > now())`, [usuarioId, rolesQuitar]);
       }
       if (rolesAgregar.length) {
         await cliente.query(
-          `INSERT INTO sigd_org.usuario_rol (id_usuario, rol_id, area_id)
-           SELECT $1, nuevo_rol, $3 FROM unnest($2::uuid[]) AS nuevo_rol WHERE NOT EXISTS (
+          `INSERT INTO sigd_org.usuario_rol (id_usuario, rol_id, area_id, alcance)
+           SELECT $1, nuevo_rol, $3, $4 FROM unnest($2::uuid[]) AS nuevo_rol WHERE NOT EXISTS (
              SELECT 1 FROM sigd_org.usuario_rol actual WHERE actual.id_usuario = $1 AND actual.rol_id = nuevo_rol
              AND actual.vigente_desde <= now() AND (actual.vigente_hasta IS NULL OR actual.vigente_hasta > now()))`,
-          [usuarioId, rolesAgregar, datos.areaId ?? asignacion?.area_id ?? null],
+          [usuarioId, rolesAgregar, areaEfectiva ?? null, alcanceEfectivo ?? 'AREA'],
+        );
+      }
+      if (datos.alcance !== undefined || datos.areaId !== undefined) {
+        await cliente.query(
+          `UPDATE sigd_org.usuario_rol
+              SET area_id = COALESCE($2, area_id),
+                  alcance = COALESCE($3, alcance)
+            WHERE id_usuario = $1
+              AND vigente_desde <= now()
+              AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
+          [usuarioId, datos.areaId ?? null, alcanceEfectivo ?? null],
         );
       }
       if (rolesAgregar.length || rolesQuitar.length) {
@@ -431,8 +775,9 @@ export function crearUsuariosAdminService(pool: Pool) {
           id_usuario: usuarioId,
           correo: correoNormalizado ?? cuenta.correo ?? null,
           estado: datos.estado ?? null,
-          area_id: datos.areaId ?? asignacion?.area_id ?? null,
-          cargo_id: datos.cargoId ?? asignacion?.cargo_id ?? null,
+          area_id: areaEfectiva ?? null,
+          cargo_id: cargoEfectivo ?? null,
+          alcance: alcanceEfectivo ?? null,
           roles_agregar: rolesAgregar,
           roles_quitar: rolesQuitar,
         },
@@ -440,7 +785,7 @@ export function crearUsuariosAdminService(pool: Pool) {
       await cliente.query('COMMIT');
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);
-      if (esDuplicado(error)) throw new ConflictError({ code: 'USUARIO_DUPLICADO', message: 'El correo ya está registrado.' });
+      if (esDuplicado(error)) throw traducirDuplicado(error);
       throw error;
     } finally { cliente.release(); }
     return obtenerUsuario(pool, usuarioId);
@@ -450,6 +795,13 @@ export function crearUsuariosAdminService(pool: Pool) {
     const resultado = await pool.query(`UPDATE sigd_auth.sesion_usuario SET revocado_en = now() WHERE id_usuario = $1 AND revocado_en IS NULL`, [usuarioId]);
     return resultado.rowCount ?? 0;
   }
-  return { listarUsuarios, crearUsuario, actualizarUsuario, revocarSesionesUsuario };
+
+  return {
+    obtenerCatalogosInstitucionales,
+    listarUsuarios,
+    crearUsuario,
+    actualizarUsuario,
+    revocarSesionesUsuario,
+  };
 }
 export type UsuariosAdminService = ReturnType<typeof crearUsuariosAdminService>;

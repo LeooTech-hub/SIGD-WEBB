@@ -1416,44 +1416,44 @@
   box-shadow: none;
 }
 
-.sigd-app-content .sigd-admin-page button[class~="hover:bg-emerald-50"]:hover:not(:disabled) {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="hover:bg-emerald-50"]:hover:not(:disabled) {
   background: var(--admin-success-tint) !important;
 }
 
-.sigd-app-content .sigd-admin-page button[class~="hover:bg-amber-50"]:hover:not(:disabled) {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="hover:bg-amber-50"]:hover:not(:disabled) {
   background: var(--admin-warning-tint) !important;
 }
 
-.sigd-app-content .sigd-admin-page button[class~="hover:bg-red-50"]:hover:not(:disabled) {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="hover:bg-red-50"]:hover:not(:disabled) {
   background: var(--admin-error-tint) !important;
 }
 
-.sigd-app-content .sigd-admin-page :is(button, a)[class~="bg-blue-700"] {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(button, a)[class~="bg-blue-700"] {
   border-color: var(--admin-blue) !important;
   color: #fff !important;
   background: var(--admin-blue) !important;
   box-shadow: none;
 }
 
-.sigd-app-content .sigd-admin-page :is(button, a)[class~="bg-blue-700"]:hover:not(:disabled) {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(button, a)[class~="bg-blue-700"]:hover:not(:disabled) {
   background: var(--admin-blue-hover) !important;
 }
 
-.sigd-app-content .sigd-admin-page button[class~="border-blue-600"] {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="border-blue-600"] {
   border-color: var(--admin-blue) !important;
 }
 
-.sigd-app-content .sigd-admin-page button[class~="bg-slate-800"] {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="bg-slate-800"] {
   background: #344d69 !important;
   box-shadow: none;
 }
 
-.sigd-app-content .sigd-admin-page button[class~="bg-slate-800"]:hover:not(:disabled) {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="bg-slate-800"]:hover:not(:disabled) {
   background: #233c58 !important;
 }
 
-.sigd-app-content .sigd-admin-page button:disabled,
-.sigd-app-content .sigd-admin-page button[class~="bg-blue-700"]:disabled {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button:disabled,
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class~="bg-blue-700"]:disabled {
   border-color: var(--admin-border) !important;
   color: var(--admin-muted) !important;
   background: var(--admin-tint) !important;

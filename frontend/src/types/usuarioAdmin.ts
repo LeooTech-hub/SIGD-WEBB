@@ -1,6 +1,70 @@
 export type EstadoUsuario = "Activo" | "Inactivo" | "Bloqueado";
+export type TipoDocumentoIdentidad = "DNI" | "CE" | "PASAPORTE";
+export type AlcancePermiso = "AREA" | "SUBAREAS" | "GLOBAL";
 
-export interface OpcionCatalogo { id: string; nombre: string }
+export interface OpcionCatalogo {
+  id: string;
+  codigo?: string;
+  nombre: string;
+  descripcion?: string | null;
+}
+
+export interface TipoDocumentoCatalogo {
+  codigo: TipoDocumentoIdentidad | string;
+  descripcion: string;
+  largo: number;
+  requiereRuc: boolean;
+}
+
+export interface AreaCatalogo extends OpcionCatalogo {
+  codigo: string;
+  padreId: string | null;
+  path: string;
+  nivel: number;
+}
+
+export interface CargoCatalogo extends OpcionCatalogo {
+  codigo: string;
+  descripcion: string | null;
+}
+
+export interface PermisoCatalogo {
+  codigo: string;
+  nombre: string;
+  ambito: string;
+}
+
+export interface RolCatalogo extends OpcionCatalogo {
+  codigo: string;
+  descripcion: string | null;
+  alcanceMaximo: AlcancePermiso;
+  restringidoSuperAdmin: boolean;
+  permisos: PermisoCatalogo[];
+}
+
+export interface RelacionAreaCargo {
+  areaId: string;
+  cargoId: string;
+  esTitular: boolean;
+}
+
+export interface RelacionCargoRol {
+  cargoId: string;
+  rolId: string;
+  esPredeterminado: boolean;
+  alcancesPermitidos: AlcancePermiso[];
+  alcancePredeterminado: AlcancePermiso;
+}
+
+export interface CatalogosInstitucionalesUsuario {
+  tiposDocumento: TipoDocumentoCatalogo[];
+  areas: AreaCatalogo[];
+  cargos: CargoCatalogo[];
+  roles: RolCatalogo[];
+  matrizAreaCargo: RelacionAreaCargo[];
+  matrizCargoRol: RelacionCargoRol[];
+  actorEsSuperAdmin: boolean;
+}
 
 export interface Usuario {
   id: string;
@@ -9,6 +73,7 @@ export interface Usuario {
   nombres?: string;
   apellidos?: string;
   telefono?: string | null;
+  tipoDocumento?: TipoDocumentoIdentidad | string;
   documento: string;
   correo: string;
   areaId: string | null;
@@ -19,6 +84,9 @@ export interface Usuario {
   rol: string;
   rolIds: string[];
   roles: OpcionCatalogo[];
+  alcance?: AlcancePermiso;
+  permisos?: string[];
+  requiereCambioPassword?: boolean;
   estado: EstadoUsuario;
   ultimoAcceso: string;
 }
@@ -33,21 +101,26 @@ export interface UpdateUsuarioDTO {
   rolId?: string;
   rolesAgregar?: string[];
   rolesQuitar?: string[];
+  alcance?: AlcancePermiso;
+  requiereCambioPassword?: boolean;
   estado?: "ACTIVO" | "INACTIVO" | "BLOQUEADO";
 }
 
 export interface CrearUsuarioDTO {
   tipo?: "NATURAL";
+  tipoDocumento?: TipoDocumentoIdentidad;
   numeroDocumento: string;
   nombres: string;
   apellidos: string;
   telefono?: string | null;
   correo: string;
   passwordInicial: string;
+  requiereCambioPassword?: boolean;
   areaId: string;
   cargoId: string;
   rolId?: string;
   rolIds?: string[];
+  alcance?: AlcancePermiso;
 }
 
 export interface UpdateEstadoDTO { estado: EstadoUsuario }

@@ -83,52 +83,86 @@ export async function verificarAccesoExpediente(
          SELECT 1
            FROM sigd_doc.expediente e
            JOIN sigd_auth.cuenta_usuario u ON u.id_usuario = $2 AND u.activo
+           LEFT JOIN sigd_org.area a_exp ON a_exp.area_id = e.area_actual_id
           WHERE e.expediente_id = $1
             AND (
               e.solicitante_id = u.id_persona
               OR EXISTS (
-                SELECT 1 FROM sigd_org.asignacion_personal a
+                SELECT 1
+                  FROM sigd_org.asignacion_personal a
+                  LEFT JOIN sigd_org.area a_usr ON a_usr.area_id = a.area_id
+                  LEFT JOIN sigd_org.usuario_rol ur
+                    ON ur.id_usuario = u.id_usuario
+                   AND ur.vigente_desde <= now()
+                   AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
                  WHERE a.id_usuario = u.id_usuario
-                   AND a.area_id = e.area_actual_id
                    AND a.vigente_desde <= now()
                    AND (a.vigente_hasta IS NULL OR a.vigente_hasta > now())
+                   AND (
+                     a.area_id = e.area_actual_id
+                     OR (COALESCE(ur.alcance, 'AREA') = 'SUBAREAS' AND a_exp.path IS NOT NULL AND a_usr.path IS NOT NULL AND a_exp.path <@ a_usr.path)
+                     OR COALESCE(ur.alcance, 'AREA') = 'GLOBAL'
+                   )
               )
               OR EXISTS (
                 SELECT 1
                   FROM sigd_org.usuario_rol ur
                   JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
+                  LEFT JOIN sigd_org.area a_usr ON a_usr.area_id = ur.area_id
                  WHERE ur.id_usuario = u.id_usuario
                    AND r.codigo IN ('ADMINISTRADOR', 'DIRECTOR')
                    AND r.vigente
                    AND ur.vigente_desde <= now()
                    AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
-                   AND (ur.area_id IS NULL OR ur.area_id = e.area_actual_id)
+                   AND (
+                     ur.area_id IS NULL
+                     OR COALESCE(ur.alcance, 'GLOBAL') = 'GLOBAL'
+                     OR (COALESCE(ur.alcance, 'AREA') = 'SUBAREAS' AND a_exp.path IS NOT NULL AND a_usr.path IS NOT NULL AND a_exp.path <@ a_usr.path)
+                     OR ur.area_id = e.area_actual_id
+                   )
               )
             )
        ) OR EXISTS (
          SELECT 1
            FROM sigd_tra.expediente e
            JOIN sigd_auth.cuenta_usuario u ON u.id_usuario = $2 AND u.activo
+           LEFT JOIN sigd_org.area a_exp ON a_exp.area_id = e.area_destino_id
           WHERE e.expediente_id = $1
             AND (
               e.solicitante_id = u.id_persona
               OR EXISTS (
-                SELECT 1 FROM sigd_org.asignacion_personal a
+                SELECT 1
+                  FROM sigd_org.asignacion_personal a
+                  LEFT JOIN sigd_org.area a_usr ON a_usr.area_id = a.area_id
+                  LEFT JOIN sigd_org.usuario_rol ur
+                    ON ur.id_usuario = u.id_usuario
+                   AND ur.vigente_desde <= now()
+                   AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
                  WHERE a.id_usuario = u.id_usuario
-                   AND a.area_id = e.area_destino_id
                    AND a.vigente_desde <= now()
                    AND (a.vigente_hasta IS NULL OR a.vigente_hasta > now())
+                   AND (
+                     a.area_id = e.area_destino_id
+                     OR (COALESCE(ur.alcance, 'AREA') = 'SUBAREAS' AND a_exp.path IS NOT NULL AND a_usr.path IS NOT NULL AND a_exp.path <@ a_usr.path)
+                     OR COALESCE(ur.alcance, 'AREA') = 'GLOBAL'
+                   )
               )
               OR EXISTS (
                 SELECT 1
                   FROM sigd_org.usuario_rol ur
                   JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
+                  LEFT JOIN sigd_org.area a_usr ON a_usr.area_id = ur.area_id
                  WHERE ur.id_usuario = u.id_usuario
                    AND r.codigo IN ('ADMINISTRADOR', 'DIRECTOR')
                    AND r.vigente
                    AND ur.vigente_desde <= now()
                    AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
-                   AND (ur.area_id IS NULL OR ur.area_id = e.area_destino_id)
+                   AND (
+                     ur.area_id IS NULL
+                     OR COALESCE(ur.alcance, 'GLOBAL') = 'GLOBAL'
+                     OR (COALESCE(ur.alcance, 'AREA') = 'SUBAREAS' AND a_exp.path IS NOT NULL AND a_usr.path IS NOT NULL AND a_exp.path <@ a_usr.path)
+                     OR ur.area_id = e.area_destino_id
+                   )
               )
             )
        ) AS autorizado`,

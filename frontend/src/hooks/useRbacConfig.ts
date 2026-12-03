@@ -57,7 +57,7 @@ export const CODIGO_PERMISO_BACKEND: Partial<Record<string, string>> = {
 const ROLES_BACKEND: Record<string, string[]> = {
   SUPER_ADMIN: ["ADMINISTRADOR"],
   DIRECTOR: ["DIRECTOR"],
-  DOCENTE: ["SECRETARIO", "ESPECIALISTA"],
+  DOCENTE: ["ESPECIALISTA"],
   MESA_PARTES: ["MESA_PARTES"],
   ESTUDIANTE: ["CIUDADANO"],
   TESORERO: ["TESORERO"],

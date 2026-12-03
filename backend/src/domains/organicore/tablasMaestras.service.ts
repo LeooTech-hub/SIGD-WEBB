@@ -51,14 +51,14 @@ export interface GuardarItemCatalogo {
   exigeFirma?: boolean;
 }
 
-const REGEX_CODIGO_AREA = /^[A-Za-z0-9._]{1,20}$/;
+const REGEX_CODIGO_AREA = /^[A-Za-z0-9._]{1,30}$/;
 
 function validarCodigoArea(codigo: string): void {
   if (!REGEX_CODIGO_AREA.test(codigo)) {
     throw new ValidationError({
       invalidParams: [{
         name: 'codigo',
-        reason: 'El código de área debe tener entre 1 y 20 caracteres alfanuméricos, punto o guion bajo (sin guiones).',
+        reason: 'El código de área debe tener entre 1 y 30 caracteres alfanuméricos, punto o guion bajo (sin guiones).',
       }],
     });
   }
@@ -127,9 +127,15 @@ function tableName(clave: ClaveCatalogo): string {
 }
 
 function traducirError(error: unknown): never {
-  const postgres = error as { code?: string };
+  const postgres = error as { code?: string; constraint?: string };
   if (postgres.code === '23505') {
-    throw new ConflictError({ code: 'CODIGO_MAESTRO_DUPLICADO', message: 'El código ya existe en esta tabla maestra.' });
+    const porNombre = String(postgres.constraint ?? '').includes('nombre');
+    throw new ConflictError({
+      code: 'CODIGO_MAESTRO_DUPLICADO',
+      message: porNombre
+        ? 'Ya existe un registro activo con el mismo nombre en esta tabla maestra.'
+        : 'El código ya existe en esta tabla maestra.',
+    });
   }
   if (postgres.code === '23503') {
     throw new AppError({ status: 422, code: 'REFERENCIA_MAESTRA_INVALIDA', message: 'La referencia seleccionada no existe.' });
@@ -199,7 +205,20 @@ export class TablasMaestrasService {
           if (datos.padreId) {
             await this.verificarPadreAreaVigente(cliente, datos.padreId);
           }
-          await cliente.query(CATALOGOS.areas.insertar, valores);
+          const creada = await cliente.query<{ id: string }>(
+            `${CATALOGOS.areas.insertar} RETURNING area_id AS id`,
+            valores,
+          );
+          if (creada.rows[0]?.id) {
+            await cliente.query(
+              `INSERT INTO sigd_org.area_cargo (area_id, cargo_id, es_titular, vigente)
+               SELECT $1, cargo_id, FALSE, TRUE
+                 FROM sigd_org.cargo
+                WHERE codigo = 'ESPECIALISTA' AND vigente = TRUE
+               ON CONFLICT (area_id, cargo_id) DO NOTHING`,
+              [creada.rows[0].id],
+            );
+          }
           await this.registrarAuditoriaTx(cliente, clave, 'INSERT', null, {
             codigo, nombre, padreId: datos.padreId ?? null,
           });

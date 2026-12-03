@@ -4,6 +4,7 @@ import { AppError, ForbiddenError, UnauthorizedError } from '../../shared/domain
 import { extraerTokenBearer, verificarTokenAcceso, type ClaimsJwt } from './jwt.service.js';
 import { rolCanonico } from './roles-activos.js';
 import { setUsuarioId } from '../../shared/request-context/request-context.js';
+import type { AlcanceAbac } from './cuenta-actual.js';
 
 export interface CuentaActual {
   idUsuario: string;
@@ -36,6 +37,8 @@ export const PERMISOS_RBAC = {
   TESORERIA_RESULTADO: 'tesoreria:resultado',
   TESORERIA_RUTAS_CONFIGURAR: 'tesoreria:rutas:configurar',
   TESORERIA_RUTAS_APROBAR: 'tesoreria:rutas:aprobar',
+  TRAMITE_REGISTRAR: 'tramite:registrar',
+  TRAMITE_RECIBIR: 'tramite:recibir',
 } as const;
 
 export type PermisoRbac = (typeof PERMISOS_RBAC)[keyof typeof PERMISOS_RBAC];
@@ -82,6 +85,60 @@ export function autorizarPermisos(pool: Pool, ...permisos: PermisoRbac[]) {
     const permisosVigentes = new Set(rows.map((fila) => fila.permiso_codigo));
     if (!permisos.every((permiso) => permisosVigentes.has(permiso))) throw new ForbiddenError();
 
+    next();
+  };
+}
+
+export function evaluarAlcanceAbac(
+  alcance: AlcanceAbac,
+  areaPathUsuario: string | null | undefined,
+  areaPathObjetivo: string | null | undefined,
+): boolean {
+  if (alcance === 'GLOBAL') return true;
+  if (!areaPathUsuario || !areaPathObjetivo) return false;
+  if (alcance === 'SUBAREAS') {
+    return areaPathObjetivo === areaPathUsuario || areaPathObjetivo.startsWith(`${areaPathUsuario}.`);
+  }
+  return areaPathObjetivo === areaPathUsuario;
+}
+
+export function autorizarAlcanceArea(
+  pool: Pool,
+  obtenerAreaId: (req: Request) => string | undefined,
+) {
+  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    const cuenta = req.cuentaActual;
+    if (!cuenta) throw new UnauthorizedError({ detail: 'Autenticación requerida.' });
+    if (cuenta.roles.includes('SUPER_ADMIN')) return next();
+
+    const areaObjetivoId = obtenerAreaId(req);
+    if (!areaObjetivoId) return next();
+
+    const { rows } = await pool.query<{ autorizado: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+           FROM sigd_org.usuario_rol ur
+           JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id AND r.vigente
+           LEFT JOIN sigd_org.asignacion_personal ap
+             ON ap.id_usuario = ur.id_usuario
+            AND ap.vigente_desde <= now()
+            AND (ap.vigente_hasta IS NULL OR ap.vigente_hasta > now())
+           LEFT JOIN sigd_org.area a_usr ON a_usr.area_id = COALESCE(ur.area_id, ap.area_id)
+           JOIN sigd_org.area a_obj ON a_obj.area_id = $2
+          WHERE ur.id_usuario = $1
+            AND ur.vigente_desde <= now()
+            AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
+            AND (
+              COALESCE(ur.alcance, 'AREA') = 'GLOBAL'
+              OR (COALESCE(ur.alcance, 'AREA') = 'SUBAREAS' AND a_usr.path IS NOT NULL AND a_obj.path <@ a_usr.path)
+              OR (COALESCE(ur.alcance, 'AREA') = 'AREA' AND a_usr.area_id = a_obj.area_id)
+            )
+       ) AS autorizado`,
+      [cuenta.idUsuario, areaObjetivoId],
+    );
+    if (!rows[0]?.autorizado) {
+      throw new ForbiddenError({ detail: 'La operación está fuera de su alcance organizacional autorizado.' });
+    }
     next();
   };
 }

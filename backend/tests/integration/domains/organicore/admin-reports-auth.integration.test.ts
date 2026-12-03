@@ -86,7 +86,11 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
   });
 
   it('permite que un usuario registrado por Superadmin inicie sesión con DNI y correo, con su rol asignado y sin escalamiento', async () => {
-    const creado = await request(app)
+    // El endpoint /api/v1/admin/usuarios rechazó al rol externo CIUDADANO y asignó su propio rol al resto.
+    const cargoMesaRes = await pool.query<{ cargo_id: string }>(
+      `SELECT cargo_id FROM sigd_org.cargo WHERE codigo = 'RESPONSABLE_MESA_PARTES' LIMIT 1`,
+    );
+    const alta = await request(app)
       .post('/api/v1/admin/usuarios')
       .set('Authorization', `Bearer ${superAdminToken}`)
       .send({
@@ -98,9 +102,10 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
         correo: 'elena.rojas@iestpsuiza.edu.pe',
         passwordInicial: 'ClaveSegura2026!',
         areaId: areaMesaId,
-        cargoId: cargoEspId,
+        cargoId: cargoMesaRes.rows[0]?.cargo_id ?? cargoEspId,
         rolId: rolMesaId,
       });
+    const creado = alta;
     expect(creado.status).toBe(201);
     expect(creado.body.roles).toHaveLength(1);
     expect(creado.body.roles[0].id).toBe(rolMesaId);
@@ -191,12 +196,22 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
   });
 
   it('permite login por múltiples roles y aplica RBAC real en backend, incluida Tesorería', async () => {
+    // Los perfiles de prueba se crean con su combinación Área -> Cargo -> Rol válida
+    // según la matriz institucional del TUPA 2026 (migración 32).
+    const areaTesoreriaRes = await pool.query<{ area_id: string }>(
+      `SELECT area_id FROM sigd_org.area WHERE codigo = 'TESORERIA' LIMIT 1`,
+    );
+    const areaTesoreriaId = areaTesoreriaRes.rows[0]?.area_id ?? areaDirId;
+    const cargosRes = await pool.query<{ cargo_id: string; codigo: string }>(
+      `SELECT cargo_id, codigo FROM sigd_org.cargo
+        WHERE codigo IN ('DIRECTOR_GENERAL', 'ESPECIALISTA', 'TESORERO', 'RESPONSABLE_MESA_PARTES')`,
+    );
+    const cargoPorCodigo = new Map(cargosRes.rows.map((c) => [c.codigo, c.cargo_id]));
     const perfiles = [
-      { doc: '72000101', correo: 'director.qa@iestpsuiza.edu.pe', rolId: rolDirectorId, rolEsperado: 'DIRECTOR' },
-      { doc: '72000102', correo: 'docente.qa@iestpsuiza.edu.pe', rolId: rolEspecialistaId, rolEsperado: 'DOCENTE' },
-      { doc: '72000103', correo: 'estudiante.qa@iestpsuiza.edu.pe', rolId: rolCiudadanoId, rolEsperado: 'ESTUDIANTE' },
-      { doc: '72000104', correo: 'tesorero.qa@iestpsuiza.edu.pe', rolId: rolTesoreroId, rolEsperado: 'TESORERO' },
-      { doc: '72000105', correo: 'mesa.qa@iestpsuiza.edu.pe', rolId: rolMesaId, rolEsperado: 'MESA_PARTES' },
+      { doc: '72000101', correo: 'director.qa@iestpsuiza.edu.pe', areaId: areaDirId, cargoId: cargoPorCodigo.get('DIRECTOR_GENERAL') ?? cargoEspId, rolId: rolDirectorId, rolEsperado: 'DIRECTOR' },
+      { doc: '72000102', correo: 'docente.qa@iestpsuiza.edu.pe', areaId: areaDirId, cargoId: cargoEspId, rolId: rolEspecialistaId, rolEsperado: 'DOCENTE' },
+      { doc: '72000104', correo: 'tesorero.qa@iestpsuiza.edu.pe', areaId: areaTesoreriaId, cargoId: cargoPorCodigo.get('TESORERO') ?? cargoEspId, rolId: rolTesoreroId, rolEsperado: 'TESORERO' },
+      { doc: '72000105', correo: 'mesa.qa@iestpsuiza.edu.pe', areaId: areaMesaId, cargoId: cargoPorCodigo.get('RESPONSABLE_MESA_PARTES') ?? cargoEspId, rolId: rolMesaId, rolEsperado: 'MESA_PARTES' },
     ];
     let directorToken = '';
     let tesoreroToken = '';
@@ -212,8 +227,8 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
           apellidos: p.rolEsperado,
           correo: p.correo,
           passwordInicial: 'ClaveMultiRol2026!',
-          areaId: areaDirId,
-          cargoId: cargoEspId,
+          areaId: p.areaId,
+          cargoId: p.cargoId,
           rolId: p.rolId,
         });
       expect(alta.status).toBe(201);
@@ -227,6 +242,23 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
       if (p.rolEsperado === 'TESORERO') tesoreroToken = login.body.accessToken;
       if (p.rolEsperado === 'MESA_PARTES') mesaPartesToken = login.body.accessToken;
     }
+
+    // CIUDADANO es exclusivo para administrados externos y debe rechazarse en el alta administrativa interna
+    const altaCiudadano = await request(app)
+      .post('/api/v1/admin/usuarios')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({
+        tipo: 'NATURAL',
+        numeroDocumento: '72000103',
+        nombres: 'Usuario',
+        apellidos: 'Ciudadano',
+        correo: 'estudiante.qa@iestpsuiza.edu.pe',
+        passwordInicial: 'ClaveMultiRol2026!',
+        areaId: areaDirId,
+        cargoId: cargoEspId,
+        rolId: rolCiudadanoId,
+      });
+    expect(altaCiudadano.status).toBe(400);
 
     // Superadministrador, Dirección y Tesorería consultan la bandeja; Mesa de Partes no.
     const bandejaSuperAdmin = await request(app)

@@ -8,9 +8,18 @@ export const rolCanonico = (codigo: string): string =>
     CIUDADANO: 'ESTUDIANTE',
   })[codigo] ?? codigo;
 
+export type AlcancePerfil = 'AREA' | 'SUBAREAS' | 'GLOBAL';
+
 export interface PerfilRolActivo {
   rol: string;
   permisos: string[];
+  alcance: AlcancePerfil;
+}
+
+function mayorAlcance(actual: AlcancePerfil, candidato: unknown): AlcancePerfil {
+  if (candidato === 'GLOBAL' || actual === 'GLOBAL') return 'GLOBAL';
+  if (candidato === 'SUBAREAS' || actual === 'SUBAREAS') return 'SUBAREAS';
+  return 'AREA';
 }
 
 /**
@@ -22,8 +31,12 @@ export async function obtenerPerfilesActivos(
   pool: Pool | PoolClient,
   idUsuario: string,
 ): Promise<PerfilRolActivo[]> {
-  const { rows } = await pool.query<{ rol_codigo: string; permiso_codigo: string | null }>(
-    `SELECT r.codigo AS rol_codigo, ps.codigo AS permiso_codigo
+  const { rows } = await pool.query<{
+    rol_codigo: string;
+    permiso_codigo: string | null;
+    alcance?: AlcancePerfil | null;
+  }>(
+    `SELECT r.codigo AS rol_codigo, ps.codigo AS permiso_codigo, COALESCE(ur.alcance, 'AREA') AS alcance
        FROM sigd_org.usuario_rol ur
        JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
        LEFT JOIN sigd_org.rol_permiso rp ON rp.rol_id = r.rol_id
@@ -36,15 +49,17 @@ export async function obtenerPerfilesActivos(
     [idUsuario],
   );
 
-  const perfiles = new Map<string, Set<string>>();
+  const perfiles = new Map<string, { permisos: Set<string>; alcance: AlcancePerfil }>();
   for (const fila of rows) {
     const rol = rolCanonico(fila.rol_codigo);
-    const permisos = perfiles.get(rol) ?? new Set<string>();
-    if (fila.permiso_codigo) permisos.add(fila.permiso_codigo);
-    perfiles.set(rol, permisos);
+    const defecto: AlcancePerfil = rol === 'SUPER_ADMIN' || rol === 'DIRECTOR' ? 'GLOBAL' : 'AREA';
+    const existente = perfiles.get(rol) ?? { permisos: new Set<string>(), alcance: defecto };
+    if (fila.permiso_codigo) existente.permisos.add(fila.permiso_codigo);
+    existente.alcance = mayorAlcance(existente.alcance, fila.alcance);
+    perfiles.set(rol, existente);
   }
 
   return [...perfiles.entries()]
-    .map(([rol, permisos]) => ({ rol, permisos: [...permisos].sort() }))
+    .map(([rol, info]) => ({ rol, permisos: [...info.permisos].sort(), alcance: info.alcance }))
     .sort((a, b) => a.rol.localeCompare(b.rol));
 }

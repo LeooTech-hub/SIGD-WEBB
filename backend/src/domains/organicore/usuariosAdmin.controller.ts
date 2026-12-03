@@ -30,6 +30,27 @@ export function crearUsuariosAdminController(
   service: UsuariosAdminService,
 ) {
   /**
+   * GET /api/v1/admin/usuarios/catalogos-institucionales
+   *
+   * Catálogos normalizados y matriz de compatibilidad Área → Cargo → Rol → Alcance.
+   */
+  async function obtenerCatalogosInstitucionales(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const resultado = await service.obtenerCatalogosInstitucionales({
+        idUsuario: req.cuentaActual?.idUsuario,
+        esSuperAdmin: req.cuentaActual?.roles.includes('SUPER_ADMIN') ?? false,
+      });
+      res.status(200).json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * GET /api/v1/admin/usuarios
    *
    * Directorio institucional paginado.
@@ -127,6 +148,7 @@ export function crearUsuariosAdminController(
   }
 
   return {
+    obtenerCatalogosInstitucionales,
     listarUsuarios,
     crearUsuario,
     actualizarUsuario,

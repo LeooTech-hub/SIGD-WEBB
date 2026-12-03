@@ -11,6 +11,8 @@ export interface UsuarioPerfil {
   rol: RolInstitucional;
   rolesAutorizados?: RolInstitucional[];
   permisos?: string[];
+  alcance?: 'AREA' | 'SUBAREAS' | 'GLOBAL';
+  requiereCambioPassword?: boolean;
   areaId?: string;
 }
 
@@ -58,6 +60,7 @@ export interface AuthState {
   seleccionarPerfil: (rol: RolInstitucional) => Promise<void>;
   cambiarPerfil: (rol: RolInstitucional) => Promise<void>;
   revalidarSesion: () => Promise<void>;
+  completarCambioPassword: () => void;
   logout: () => void;
   setToken: (accessToken: string, refreshToken?: string | null, usuario?: UsuarioPerfil) => void;
 }
@@ -225,6 +228,11 @@ function createStore() {
         }
       })();
       return validacionEnCurso;
+    },
+    completarCambioPassword: () => {
+      set((current) => ({
+        usuario: current.usuario ? { ...current.usuario, requiereCambioPassword: false } : null,
+      }));
     },
     logout: () => {
       const tokenARevocar = state.refreshToken;

@@ -29,6 +29,16 @@ const cambioPerfilSchema = z.object({
   rol: z.string().min(2).max(50),
   refreshToken: z.string().min(20).optional(),
 });
+const cambioPasswordSchema = z.object({
+  passwordActual: z.string().min(6).max(128),
+  passwordNueva: z
+    .string()
+    .min(8, 'La nueva contraseña debe tener al menos 8 caracteres.')
+    .max(128)
+    .refine((valor) => /[A-Z]/.test(valor) && /[a-z]/.test(valor) && /[0-9]/.test(valor), {
+      message: 'La nueva contraseña debe incluir mayúsculas, minúsculas y números.',
+    }),
+}).strict();
 
 // Persistir solo una huella del token evita guardar credenciales reutilizables
 // y mantiene la columna VARCHAR(255) compatible con JWT de longitud variable.
@@ -47,6 +57,7 @@ interface CuentaAuth {
   nombre_completo: string;
   area_id: string | null;
   intentos_fallidos?: number;
+  requiere_cambio_password?: boolean;
 }
 
 interface PoliticaSeguridad { max_intentos_fallidos: number; minutos_bloqueo: number; minutos_sesion: number }
@@ -131,6 +142,7 @@ function asegurarCuentaHabilitada(cuenta: CuentaAuth): void {
 async function obtenerCuentaActiva(pool: Pool | PoolClient, idUsuario: string): Promise<CuentaAuth | undefined> {
   const { rows } = await pool.query<CuentaAuth>(
     `SELECT c.id_usuario, c.id_persona, c.usuario, c.correo, c.activo, c.bloqueado_hasta,
+            COALESCE(c.requiere_cambio_password, FALSE) AS requiere_cambio_password,
             COALESCE(pn.nombre_completo, pj.razon_social, c.usuario) AS nombre_completo,
             COALESCE(p.area_id, ap.area_id) AS area_id
        FROM sigd_auth.cuenta_usuario c
@@ -161,6 +173,8 @@ function perfilPublico(cuenta: CuentaAuth, perfil: PerfilRolActivo, rolesAutoriz
     rol: perfil.rol,
     rolesAutorizados,
     permisos: perfil.permisos,
+    alcance: perfil.alcance,
+    requiereCambioPassword: Boolean(cuenta.requiere_cambio_password),
     areaId: cuenta.area_id ?? undefined,
   };
 }
@@ -216,6 +230,7 @@ export function crearRouterAuth(pool: Pool): Router {
     const politica = await obtenerPoliticaSeguridad(pool);
     const { rows } = await pool.query<CuentaAuth>(
       `SELECT c.id_usuario, c.id_persona, c.usuario, c.correo, c.password_hash, c.activo, c.bloqueado_hasta,
+              COALESCE(c.requiere_cambio_password, FALSE) AS requiere_cambio_password,
               COALESCE(pn.nombre_completo, pj.razon_social, c.usuario) AS nombre_completo,
               COALESCE(p.area_id, ap.area_id) AS area_id
          FROM sigd_auth.cuenta_usuario c
@@ -410,6 +425,69 @@ export function crearRouterAuth(pool: Pool): Router {
 
   router.get('/auth/me', handlerPerfil);
   router.get('/auth/perfil', handlerPerfil);
+
+  router.post('/auth/cambiar-password', async (req: Request, res: Response) => {
+    const token = extraerTokenBearer(req.get('authorization'));
+    if (!token) throw new UnauthorizedError({ detail: 'Token de acceso no proporcionado.' });
+    const claims = verificarTokenAcceso(token);
+    const datos = cambioPasswordSchema.parse(req.body);
+    if (datos.passwordActual === datos.passwordNueva) {
+      throw new AppError({
+        status: 422,
+        code: 'PASSWORD_IGUAL_AL_ACTUAL',
+        message: 'La nueva contraseña debe ser diferente a la contraseña actual.',
+      });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query<{ id_usuario: string; password_hash: string; activo: boolean; bloqueado_hasta: Date | string | null }>(
+        `SELECT c.id_usuario, c.password_hash, c.activo, c.bloqueado_hasta
+           FROM sigd_auth.cuenta_usuario c
+          WHERE c.id_usuario = $1
+          FOR UPDATE`,
+        [claims.sub],
+      );
+      const cuenta = rows[0];
+      if (!cuenta || !cuenta.activo || cuentaBloqueada(cuenta.bloqueado_hasta)) {
+        throw new UnauthorizedError({ detail: 'La cuenta no está habilitada.' });
+      }
+      if (!(await Argon2Service.verify(cuenta.password_hash, datos.passwordActual))) {
+        throw new UnauthorizedError({ detail: 'La contraseña actual es incorrecta.' });
+      }
+      const nuevoHash = await Argon2Service.hash(datos.passwordNueva);
+      await client.query(
+        `UPDATE sigd_auth.cuenta_usuario
+            SET password_hash = $2,
+                requiere_cambio_password = FALSE,
+                password_actualizado_en = now()
+          WHERE id_usuario = $1`,
+        [claims.sub, nuevoHash],
+      );
+      const contexto = getRequestContext();
+      await client.query(
+        `INSERT INTO sigd_audit.bitacora_auditoria
+           (correlation_id, usuario_id, ip_origen, user_agent, esquema, tabla, operacion, datos_despues)
+         VALUES ($1, $2, $3, $4, 'sigd_auth', 'cuenta_usuario', 'UPDATE', $5::jsonb)`,
+        [
+          contexto?.correlation_id ?? randomUUID(),
+          claims.sub,
+          req.ip ?? null,
+          req.get('user-agent') ?? null,
+          JSON.stringify({ evento: 'CORRECTO', accion: 'PASSWORD_ACTUALIZADO' }),
+        ],
+      );
+      await client.query('COMMIT');
+      res.status(200).json({ ok: true, requiereCambioPassword: false });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
   return router;
 }
 

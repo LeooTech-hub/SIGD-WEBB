@@ -287,6 +287,7 @@ describe("UsuariosPage — ENT-M05-02 / T-FE-ADM-04 (filtrado y edición de usua
     await usuario.type(within(dialogo).getByLabelText("Apellidos"), "Mendoza Ruiz");
     await usuario.type(within(dialogo).getByLabelText("Correo institucional"), "cmendoza@iestpsuiza.edu.pe");
     await usuario.type(within(dialogo).getByLabelText("Contraseña inicial"), "ClaveSegura2026!");
+    await usuario.type(within(dialogo).getByLabelText("Confirmación de contraseña"), "ClaveSegura2026!");
     await usuario.selectOptions(within(dialogo).getByLabelText("Área"), AREA_ID);
     await usuario.selectOptions(within(dialogo).getByLabelText("Cargo"), CARGO_ID);
     await usuario.selectOptions(within(dialogo).getByLabelText("Rol institucional"), ROL_ID);

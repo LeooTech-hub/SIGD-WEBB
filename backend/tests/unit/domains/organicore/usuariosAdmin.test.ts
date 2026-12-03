@@ -215,4 +215,77 @@ describe('UsuariosAdminService · actualización transaccional', () => {
     expect(sql).toContain('a.nombre ILIKE');
     expect(sql).toContain('cu.correo ILIKE');
   });
+
+  it('rechaza teléfono con formato de correo, DNI inválido y contraseña débil en DTO', () => {
+    expect(() =>
+      crearUsuarioAdminSchema.parse({
+        tipo: 'NATURAL',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '1234',
+        nombres: 'Ana',
+        apellidos: 'Torres',
+        correo: 'ana.torres@iestpsuiza.edu.pe',
+        passwordInicial: 'ClaveSegura2026!',
+        areaId: AREA_ID,
+        cargoId: CARGO_ID,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      crearUsuarioAdminSchema.parse({
+        tipo: 'NATURAL',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '71234567',
+        nombres: 'Ana',
+        apellidos: 'Torres',
+        telefono: 'correo.intruso@iestpsuiza.edu.pe',
+        correo: 'ana.torres@iestpsuiza.edu.pe',
+        passwordInicial: 'ClaveSegura2026!',
+        areaId: AREA_ID,
+        cargoId: CARGO_ID,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      crearUsuarioAdminSchema.parse({
+        tipo: 'NATURAL',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '71234567',
+        nombres: 'Ana',
+        apellidos: 'Torres',
+        correo: 'ana.torres@iestpsuiza.edu.pe',
+        passwordInicial: 'solominusculas',
+        areaId: AREA_ID,
+        cargoId: CARGO_ID,
+      }),
+    ).toThrow();
+  });
+
+  it('rechaza combinación Área-Cargo incompatible según la matriz institucional', async () => {
+    const client = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT rol_id FROM sigd_org.rol_sistema')) return { rows: [{ rol_id: ROL_ID }], rowCount: 1 };
+        if (sql.includes('SELECT 1 AS externo')) return { rows: [], rowCount: 0 };
+        if (sql.includes('FROM sigd_org.area_cargo')) return { rows: [{ valido: false, tiene_reglas: true }], rowCount: 1 };
+        return { rows: [], rowCount: 1 };
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = { connect: vi.fn(async () => client), query: vi.fn() } as unknown as Pool;
+
+    await expect(
+      crearUsuariosAdminService(pool).crearUsuario({
+        tipo: 'NATURAL',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '71234568',
+        nombres: 'Luis',
+        apellidos: 'Gómez',
+        correo: 'luis.gomez@iestpsuiza.edu.pe',
+        passwordInicial: 'ClaveSegura2026!',
+        areaId: AREA_ID,
+        cargoId: CARGO_ID,
+        rolId: ROL_ID,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
 });

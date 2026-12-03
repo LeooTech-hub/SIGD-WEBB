@@ -7,9 +7,11 @@ import {
   useCrearUsuarioMutation,
   useUsuariosQuery,
 } from "../services/adminUsuariosService";
+import { useAuthStore } from "../stores/authStore";
 import {
   DEBOUNCE_BUSQUEDA_MS,
   FILTROS_USUARIOS_INICIALES,
+  type CatalogosInstitucionalesUsuario,
   type EstadoUsuario,
   type FiltrosUsuarios,
   type OpcionCatalogo,
@@ -23,6 +25,45 @@ function siguienteEstado(estado: EstadoUsuario): EstadoUsuario {
   return estado === "Activo" ? "Inactivo" : "Activo";
 }
 
+function construirCatalogosFallback(
+  catalogos: CatalogosUsuario,
+  actorEsSuperAdmin: boolean,
+): CatalogosInstitucionalesUsuario {
+  return {
+    tiposDocumento: [
+      { codigo: "DNI", descripcion: "Documento Nacional de Identidad", largo: 8, requiereRuc: false },
+      { codigo: "CE", descripcion: "Carné de Extranjería", largo: 12, requiereRuc: false },
+      { codigo: "PASAPORTE", descripcion: "Pasaporte", largo: 12, requiereRuc: false },
+    ],
+    areas: catalogos.areas.map((a) => ({
+      id: a.id,
+      codigo: a.codigo ?? a.id,
+      nombre: a.nombre,
+      padreId: null,
+      path: a.codigo ?? a.id,
+      nivel: 1,
+    })),
+    cargos: catalogos.cargos.map((c) => ({
+      id: c.id,
+      codigo: c.codigo ?? c.id,
+      nombre: c.nombre,
+      descripcion: c.descripcion ?? null,
+    })),
+    roles: catalogos.roles.map((r) => ({
+      id: r.id,
+      codigo: r.codigo ?? r.id,
+      nombre: r.nombre,
+      descripcion: r.descripcion ?? null,
+      alcanceMaximo: "GLOBAL",
+      restringidoSuperAdmin: r.codigo === "ADMINISTRADOR" || /superadmin|administrador del sistema/i.test(r.nombre),
+      permisos: [],
+    })),
+    matrizAreaCargo: [],
+    matrizCargoRol: [],
+    actorEsSuperAdmin,
+  };
+}
+
 export function useUsuariosAdmin() {
   const [busqueda, setBusqueda] = useState("");
   const [busquedaAplicada, setBusquedaAplicada] = useState("");
@@ -33,7 +74,10 @@ export function useUsuariosAdmin() {
   const limite = FILTROS_USUARIOS_INICIALES.limite ?? 20;
   const [usuarioEditando, setUsuarioEditando] = useState<Usuario | null>(null);
   const [catalogos, setCatalogos] = useState<CatalogosUsuario>(VACIOS);
+  const [catalogosDetallados, setCatalogosDetallados] = useState<CatalogosInstitucionalesUsuario | null>(null);
   const [errorCatalogos, setErrorCatalogos] = useState<Error | null>(null);
+  const rolAutenticado = useAuthStore((state) => state.usuario?.rol);
+  const actorEsSuperAdmin = !rolAutenticado || rolAutenticado === "SUPER_ADMIN";
 
   useEffect(() => {
     if (busqueda === busquedaAplicada) return;
@@ -59,17 +103,45 @@ export function useUsuariosAdmin() {
 
   useEffect(() => {
     let activo = true;
-    apiClient.get("/api/v1/admin/tablas-maestras", { params: { solo_activos: true } })
-      .then(({ data }) => {
+    const cargar = async () => {
+      try {
+        const res = await apiClient.get<CatalogosInstitucionalesUsuario>("/api/v1/admin/usuarios/catalogos-institucionales");
+        const payload = res?.data;
+        if (activo && payload && Array.isArray(payload.areas) && Array.isArray(payload.cargos) && Array.isArray(payload.roles)) {
+          setCatalogosDetallados(payload);
+          setCatalogos({
+            areas: payload.areas,
+            cargos: payload.cargos,
+            roles: payload.roles,
+          });
+          setErrorCatalogos(null);
+          return;
+        }
+      } catch {
+        // Fallback para entornos o mocks donde aún se expone solo tablas-maestras
+      }
+
+      try {
+        const { data } = await apiClient.get("/api/v1/admin/tablas-maestras", { params: { solo_activos: true } });
         if (!activo) return;
         const lista = (data as { catalogos?: Array<{ clave: string; items: OpcionCatalogo[] }> }).catalogos ?? [];
         const items = (clave: string) => lista.find((catalogo) => catalogo.clave === clave)?.items ?? [];
-        setCatalogos({ areas: items("areas"), cargos: items("cargos"), roles: items("roles") });
+        const simples: CatalogosUsuario = { areas: items("areas"), cargos: items("cargos"), roles: items("roles") };
+        setCatalogos(simples);
+        setCatalogosDetallados(construirCatalogosFallback(simples, actorEsSuperAdmin));
         setErrorCatalogos(null);
-      })
-      .catch((error: Error) => { if (activo) setErrorCatalogos(error); });
+      } catch (error) {
+        if (activo) setErrorCatalogos(error as Error);
+      }
+    };
+    void cargar();
     return () => { activo = false; };
-  }, []);
+  }, [actorEsSuperAdmin]);
+
+  const catalogosInstitucionales = useMemo<CatalogosInstitucionalesUsuario>(
+    () => catalogosDetallados ?? construirCatalogosFallback(catalogos, actorEsSuperAdmin),
+    [catalogosDetallados, catalogos, actorEsSuperAdmin],
+  );
 
   const filtros = useMemo<FiltrosUsuarios>(
     () => ({ ...FILTROS_USUARIOS_INICIALES, busqueda: busquedaAplicada, areaId, rolId, estado, pagina, limite }),
@@ -102,6 +174,7 @@ export function useUsuariosAdmin() {
         cargoId: usuario.cargoId,
         rolesAgregar: usuario.rolIds.filter((id) => !rolesPrevios.has(id)),
         rolesQuitar: [...rolesPrevios].filter((id) => !rolesNuevos.has(id)),
+        ...(usuario.alcance ? { alcance: usuario.alcance } : {}),
         estado: usuario.estado.toUpperCase() as "ACTIVO" | "INACTIVO" | "BLOQUEADO",
       },
     });
@@ -123,6 +196,7 @@ export function useUsuariosAdmin() {
     usuarioEditando, setUsuarioEditando, actualizarUsuario, conmutarEstado, cambiarEstado,
     crearUsuario: mutacionCreacion.mutateAsync,
     catalogos,
+    catalogosInstitucionales,
     isLoading: consulta.isLoading, isFetching: consulta.isFetching,
     error: consulta.error ?? errorCatalogos,
     guardarPendiente: mutacionActualizacion.isPending || mutacionEstado.isPending || mutacionCreacion.isPending,

@@ -505,6 +505,8 @@ export function construirApp(
         const incluirInactivos = req.query.incluirInactivos === 'true';
         const { rows: roles } = await pool.query(
           `SELECT r.rol_id AS id, r.codigo, r.nombre, r.descripcion, r.vigente,
+                  COALESCE(r.es_interno, TRUE) AS es_interno,
+                  COALESCE(r.alcance_maximo, 'AREA') AS alcance_maximo,
                   count(DISTINCT ur.id_usuario)::int AS usuarios,
                   COALESCE(json_agg(DISTINCT p.codigo) FILTER (WHERE p.codigo IS NOT NULL), '[]') as permisos
            FROM sigd_org.rol_sistema r
@@ -513,7 +515,7 @@ export function construirApp(
            LEFT JOIN sigd_org.usuario_rol ur ON ur.rol_id = r.rol_id
              AND ur.vigente_desde <= now() AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
            WHERE ($1::boolean = TRUE OR r.vigente = TRUE)
-           GROUP BY r.rol_id, r.codigo, r.nombre, r.descripcion, r.vigente
+           GROUP BY r.rol_id, r.codigo, r.nombre, r.descripcion, r.vigente, r.es_interno, r.alcance_maximo
            ORDER BY r.codigo`,
           [incluirInactivos],
         );
@@ -688,7 +690,7 @@ export function construirApp(
       const codigoNormalizado = String(req.params.codigo).trim().toUpperCase();
       const alias: Record<string, string[]> = {
         SUPER_ADMIN: ['ADMINISTRADOR'],
-        DOCENTE: ['SECRETARIO', 'ESPECIALISTA'],
+        DOCENTE: ['ESPECIALISTA'],
         ESTUDIANTE: ['CIUDADANO'],
       };
       const codigosRol = alias[codigoNormalizado] ?? [codigoNormalizado];

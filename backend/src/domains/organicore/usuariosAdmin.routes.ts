@@ -28,6 +28,16 @@ export function crearUsuariosAdminRouter(pool: Pool): Router {
   const permisoGestion = autorizarPermisos(pool, PERMISOS_RBAC.USUARIOS_GESTIONAR);
 
   /**
+   * Catálogos institucionales y matriz de compatibilidad Área → Cargo → Rol → Alcance.
+   */
+  router.get(
+    "/catalogos-institucionales",
+    autenticar,
+    permisoLectura,
+    controller.obtenerCatalogosInstitucionales,
+  );
+
+  /**
    * Directorio institucional paginado.
    */
   router.get(

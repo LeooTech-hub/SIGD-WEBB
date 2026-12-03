@@ -18,6 +18,7 @@ import {
 import { apiClient } from "../api/client";
 import { ApiHttpError, type InvalidParamDetail } from "../types/api";
 import type {
+  AlcancePermiso,
   CrearUsuarioDTO,
   EstadoUsuario,
   FiltrosUsuarios,
@@ -92,6 +93,14 @@ function normalizarUsuario(valor: unknown): Usuario | null {
   const roles = Array.isArray(registro.roles)
     ? registro.roles.map(referencia).filter((item): item is { id: string; nombre: string } => Boolean(item.id))
     : rol.id ? [{ id: rol.id, nombre: rol.nombre }] : [];
+  const alcanceCrudo = toStringValue(registro.alcance).toUpperCase();
+  const alcance: AlcancePermiso | undefined =
+    alcanceCrudo === "GLOBAL" || alcanceCrudo === "SUBAREAS" || alcanceCrudo === "AREA"
+      ? (alcanceCrudo as AlcancePermiso)
+      : undefined;
+  const permisos = Array.isArray(registro.permisos)
+    ? registro.permisos.filter((p): p is string => typeof p === "string")
+    : undefined;
   return {
     id,
     idPersona: toStringValue(registro.idPersona ?? registro.id_persona),
@@ -99,6 +108,7 @@ function normalizarUsuario(valor: unknown): Usuario | null {
     nombres: toStringValue(registro.nombres) || undefined,
     apellidos: toStringValue(registro.apellidos) || undefined,
     telefono: registro.telefono == null ? null : toStringValue(registro.telefono),
+    tipoDocumento: toStringValue(registro.tipoDocumento ?? registro.tipo_documento) || undefined,
     documento: toStringValue(registro.documento ?? registro.dni),
     correo: toStringValue(registro.correo ?? registro.correoInstitucional ?? registro.correo_institucional),
     areaId: area.id,
@@ -109,6 +119,9 @@ function normalizarUsuario(valor: unknown): Usuario | null {
     rol: rol.nombre,
     rolIds: roles.map((item) => item.id),
     roles,
+    alcance,
+    permisos,
+    requiereCambioPassword: Boolean(registro.requiereCambioPassword ?? registro.requiere_cambio_password),
     estado: toEstadoUsuario(registro.estado),
     ultimoAcceso: formatearFechaAcceso(registro.ultimoAcceso ?? registro.ultimo_acceso),
   };
