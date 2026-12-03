@@ -512,7 +512,7 @@ export function crearUsuariosAdminService(pool: Pool) {
       const correoNormalizado = datos.correo.trim().toLowerCase();
       const documentoNormalizado = datos.numeroDocumento.trim().toUpperCase();
       const tipoDocumento = datos.tipoDocumento ?? 'DNI';
-      const requiereCambio = datos.requiereCambioPassword ?? true;
+      const requiereCambio = datos.requiereCambioPassword ?? false;
       const passwordHash = await Argon2Service.hash(datos.passwordInicial);
       await cliente.query('BEGIN');
 
