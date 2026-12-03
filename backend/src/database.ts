@@ -44,6 +44,7 @@ export function resolverMaxPool(
 
 export function crearPool(databaseUrl: string, opciones: OpcionesPool = {}): Pool {
   const connectionString = new URL(databaseUrl);
+  const sslHabilitado = process.env.DATABASE_SSL?.trim().toLowerCase() !== 'false';
   // node-postgres can replace the explicit `ssl` object when SSL options are
   // present in the URL. Keep TLS configuration here so the Supabase CA is used.
   for (const parameter of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey']) {
@@ -52,10 +53,12 @@ export function crearPool(databaseUrl: string, opciones: OpcionesPool = {}): Poo
 
   return new Pool({
     connectionString: connectionString.toString(),
-    ssl: {
-      ca: SUPABASE_ROOT_CA,
-      rejectUnauthorized: true,
-    },
+    ssl: sslHabilitado
+      ? {
+          ca: SUPABASE_ROOT_CA,
+          rejectUnauthorized: true,
+        }
+      : false,
     max: opciones.max ?? resolverMaxPool(POOL_MAX_SERVIDOR),
     idleTimeoutMillis: opciones.idleTimeoutMillis ?? 10_000,
     connectionTimeoutMillis: opciones.connectionTimeoutMillis ?? 10_000,
