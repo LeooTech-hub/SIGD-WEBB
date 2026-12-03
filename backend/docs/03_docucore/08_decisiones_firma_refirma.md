@@ -180,3 +180,13 @@ Los nombres exactos de los parámetros (`urlDocumento`, `hashDocumento`, `idSesi
 - Los errores distinguen autenticación (`401`), autorización (`403`) y recurso inexistente (`404`). No requiere cambios de esquema.
 
 *Fin del documento.*
+
+---
+
+## Addendum de vigencia (2026-12-03): integración activa Firma Perú Web
+
+Las decisiones y los endpoints de las secciones anteriores describen un diseño histórico de Refirma URI y no corresponden al flujo actualmente conectado en SIGD. La integración vigente está en `src/domains/docucore/firmaPeruWeb.router.ts` y sigue el componente web oficial Firma Perú: el frontend carga `firmaperu.min.js`, implementa `signatureInit`, `signatureOk`, `signatureCancel` y llama `startSignature(port, param)`. El backend entrega el PDF, recibe el archivo firmado, valida certificado/DNI/PAdES/sello de tiempo, registra CVD y cambia el expediente solo después de validar.
+
+La referencia de integración oficial consultada es la [Guía Firma Perú Web, versión 4.0.0 (marzo de 2025)](https://resources.firmaperu.gob.pe/documentos/firmador-componente-web.pdf). Para la operación, configuración de credenciales y límites de despliegue, prevalece [`docs/FIRMA_DIGITAL_DNIE_PRODUCCION.md`](../../../docs/FIRMA_DIGITAL_DNIE_PRODUCCION.md).
+
+**La presencia del conector en el código no significa que producción esté habilitada:** el Firmador Web, el Validador institucional, Redis, S3, URL pública de API y prueba en el lector/DNIe real deben configurarse antes de aceptar una firma oficial.

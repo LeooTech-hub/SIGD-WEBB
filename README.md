@@ -41,7 +41,7 @@ El desarrollo del monorepo se encuentra distribuido orgánicamente en 6 grupos d
 | **Grupo 2** | **Identidad, Registro de Usuarios, Ubigeo Ucayali y Casilla** | Matías Tiziano Zumaeta Alva | **TramiCore** (Expedientes y CUT) | `sigd_tra` | Elmer Ramírez |
 | **Grupo 3** | **Bandejas del Servidor, Trabajo Diario y Gestión Expedientes** | Isack Vargas | **OrganiCore** (Estructura Orgánica) | `sigd_org` | Pool Angelo Carranza |
 | **Grupo 4** | **Administración Institucional, Seguridad RBAC y Auditoría** | Cristiam Macedo | **IdentiCore** (Cuentas Polimórficas) | `sigd_auth` | Segundo |
-| **Grupo 5** | **Flujos Académicos, Firma Digital (Refirma) y Validez CVD** | Adriano David Espinoza | **DocuCore** (JSON Schema y S3) | `sigd_doc` | Christian Jhoel Rodríguez |
+| **Grupo 5** | **Flujos Académicos, Firma Digital (Firma Perú Web) y Validez CVD** | Adriano David Espinoza | **DocuCore** (JSON Schema y S3) | `sigd_doc` | Christian Jhoel Rodríguez |
 | **Grupo 6** | **Indicadores de Gestión, KPIs del MGD (PCM) y Accesibilidad** | Clider Lex Urquia López | **CoreLink** (Plataforma y Auditoría) | `sigd_audit` | Ricardo Arévalo |
 
 ---
@@ -63,7 +63,7 @@ El repositorio está estructurado bajo un modelo de monorepo desacoplado que art
 - **Generación Concurrente y Atómica de CUT:** Generación del Código Único de Trámite en formato `EXP-YYYY-XXXXXX` con bloqueo pesimista en base de datos.
 - **Motor de Cómputo de Plazos y Semáforo SLA LPAG:** Conteo dinámico de 30 días hábiles excluyendo sábados, domingos, feriados nacionales y feriados regionales de Ucayali.
 - **Foliación Progresiva y Cuadro de Clasificación Documental:** Foliado inalterable F. 1 a N según normas archivísticas del Archivo General de la Nación (AGN).
-- **Proyector de Resoluciones Directorales A4 y Firma Digital:** Editor de resoluciones oficiales con formato normalizado A4, integración con **Refirma Suite RENIEC** (`refirma://`), Código de Verificación Digital (**CVD**) de 16 caracteres, código QR con URI de cotejo y portal público de validación de autenticidad.
+- **Proyector de Resoluciones Directorales A4 y Firma Digital:** Editor de resoluciones oficiales con integración del **Firmador Web Firma Perú** en la PC del director, DNIe con lector inteligente, validación PAdES y DNI desde el backend, registro de CVD y portal público de verificación. La activación real requiere credenciales institucionales y servicios configurados; ver [guía de producción DNIe](./docs/FIRMA_DIGITAL_DNIE_PRODUCCION.md).
 - **Casilla Electrónica y Notificación Fehasciente:** Domicilio digital automático `{DNI}@casilla.iestpsuiza.edu.pe` con consentimiento explícito bajo la Ley N° 29733.
 - **Tableros Directivos Ejecutivos:** Visualización de indicadores de gestión documental del Modelo de Gestión Documental (MGD-PCM): VTEP, TPR, ICL y PEO, con cumplimiento de accesibilidad **WCAG 2.1 AA** y exportadores nativos a PDF y Excel.
 
@@ -87,7 +87,7 @@ El SIGD ha sido diseñado en estricto acatamiento del bloque de legalidad de der
 │ D.S. 026-2016-PCM       │ Inalterabilidad WORM             │ sigd_audit.bitacora SHA256│
 │ R.S.G. 001-2017-PCM     │ Indicadores VTEP, TPR, ICL, PEO  │ dashboardMetrics.ts       │
 ├─────────────────────────┼──────────────────────────────────┼───────────────────────────┤
-│ Ley N° 27269 / DS 070   │ Validez legal de firma digital   │ Protocolo refirma://      │
+│ Ley N° 27269 / DS 070   │ Validez legal de firma digital   │ Firma Perú Web / DNIe     │
 │ Firmas y Cert. Digitales│ CVD alfanumérico 16 caracteres   │ CvdStampBadge.tsx, QR SVG │
 │                         │ Estampado marginal de folios     │ DocumentoCvdViewer.tsx    │
 ├─────────────────────────┼──────────────────────────────────┼───────────────────────────┤
@@ -126,16 +126,12 @@ El SIGD ha sido diseñado en estricto acatamiento del bloque de legalidad de der
 ### 3. Ley N° 27269 (Firmas y Certificados Digitales) y D.S. N° 070-2013-PCM
 - **Validez Legal de la Firma Digital:**
   Las firmas digitales generadas dentro de la Infraestructura Oficial de Firma Electrónica (IOFE) cuentan con el mismo valor legal y eficacia que la firma manuscrita, otorgando presunción legal de autoría, integridad y no repudio.
-- **Protocolo de Invocación con Refirma RENIEC:**
-  La firma de actos administrativos (Resoluciones Directorales, Actas de Notas, Certificados) se realiza mediante despacho desacoplado al cliente local Refirma Suite vía esquema URI:
-  ```
-  refirma://sign?token=<JWT_TOKEN>&documentUrl=<PRESIGNED_URL>&pos=marginal
-  ```
-  Soporta firma con DNI electrónico (DNIe), tokens criptográficos PKCS#11 y certificados de software acreditados.
+- **Invocación oficial Firma Perú Web:**
+  SIGD crea una sesión temporal de un solo uso y llama `startSignature(port, param)` desde el componente web oficial. Firma Perú, instalado en la PC del director, usa el lector y el DNIe, solicita el PIN en su propia ventana y devuelve el PDF al backend. El backend solo registra la resolución después de validar PAdES, el DNI del certificado, el sello de tiempo y el hash.
 - **Representación Gráfica e Impresa Oficial (D.S. N° 070-2013-PCM):**
   Toda impresión o visualización de documento electrónico firmado digitalmente incorpora:
   - **Código de Verificación Digital (CVD):** Clave alfanumérica única de 16 caracteres (ej. `CVD-2026-RD-000412-892F`).
-  - **Estampado Marginal Lateral:** Sello gráfico estampado en el margen izquierdo o derecho de cada folio A4 según la disposición de Refirma RENIEC.
+  - **Estampado de firma:** Representación gráfica configurada dentro del firmador; no sustituye la firma criptográfica PAdES.
   - **Código QR Bidimensional Vectorial:** Contiene la dirección web de verificación directa: `https://sigd.iestpsuiza.edu.pe/validador-cvd?cvd=...`
   - **Leyenda Legal Obligatoria:** Cláusula informativa para contraste público de autenticidad en `ValidadorPublicoCvdPage.tsx`.
 
@@ -183,7 +179,7 @@ flowchart TD
     end
 
     subgraph PlataformaExterna["Interoperabilidad y Firma Digital"]
-        Refirma["Refirma Suite RENIEC<br>(Protocolo refirma:// URI)"]
+        FirmaPeru["Firma Perú Web<br>(ClickOnce en PC del director + DNIe)"]
         ValCvd["Portal Validador Público CVD<br>(D.S. 070-2013-PCM · Código QR)"]
     end
 
@@ -218,7 +214,7 @@ flowchart TD
 
     Actores --> SPA
     Axios -->|REST API /api/v1| API
-    SPA -.->|Invocación Firma refirma://| Refirma
+    SPA -.->|startSignature()| FirmaPeru
     SPA -.->|Cotejo de Validez Legal| ValCvd
     SPA -->|Carga Directa PUT con Presigned URL| S3
 
@@ -271,33 +267,33 @@ sequenceDiagram
     MPV-->>Ciu: Muestra Cargo Digital de Recepción con CUT, QR y Semáforo SLA 30 días
 ```
 
-### Diagrama 3: Secuencia de Despacho de Firma Digital (Refirma RENIEC) y Validador CVD
+### Diagrama 3: Secuencia de Firma Digital DNIe (Firma Perú Web)
 
-Modela la emisión de Resoluciones Directorales, la invocación por protocolo local a Refirma Suite de RENIEC y el cotejo ciudadano de autenticidad:
+Modela la firma de una resolución oficial con el DNIe del director, su validación antes del cambio de estado y el cotejo público CVD:
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dir as Director / Autoridad
     participant FE as Frontend (React 19)
-    participant Refirma as Refirma Suite Local (RENIEC)
+    participant FirmaPeru as Firma Perú Web local (PC del director)
     participant API as Backend (Express 5)
     participant S3 as MinIO S3 Storage
     participant Val as Validador Público (/validador-cvd)
 
-    Dir->>FE: Aprueba Resolución Directoral y solicita Firma Digital
-    FE->>API: POST /api/v1/firmas/preparar-despacho { resolucionId }
-    API->>API: Genera Clave CVD única (16 caracteres alfanuméricos)
-    API->>API: Estampa QR de cotejo y leyenda legal D.S. 070-2013-PCM
-    API-->>FE: Retorna URI de invocación: refirma://sign?token=...
-    FE->>Refirma: Dispara protocolo local refirma:// en navegador
-    Refirma->>Dir: Solicita PIN de seguridad del DNIe / Token PKCS#11
-    Dir->>Refirma: Ingresa PIN personal del certificado
-    Refirma->>Refirma: Aplica firma digital PAdES / PKCS#7 con TSA cierta
-    Refirma->>API: Notifica firma completada exitosamente
-    API->>S3: Deposita documento oficial firmado (RD-2026-XXXX-IESTP-SUIZA.pdf)
-    API-->>FE: Confirmación de firma registrada
-    FE->>Dir: Muestra resolución oficial con estampa marginal CVD y QR
+    Dir->>FE: Revisa PDF oficial en la bandeja EN_FIRMA
+    FE->>API: POST /api/v1/firma/peru/iniciar { resolucionId }
+    API->>API: Comprueba facultad, DNI, estado y hash del PDF original
+    API-->>FE: Sesión temporal y parámetros one-shot de Firma Perú
+    FE->>FirmaPeru: startSignature(48596, parametros)
+    FirmaPeru->>Dir: Detecta certificado DNIe y solicita PIN
+    Dir->>FirmaPeru: Ingresa PIN en la ventana oficial
+    FirmaPeru->>API: Descarga original y POST del PDF firmado
+    API->>API: Valida PAdES, confianza, DNI y sello de tiempo
+    API->>S3: Guarda el PDF firmado y su SHA-256
+    API->>API: Registra CVD, firma, cambio de estado y notificación
+    API-->>FE: Confirma solo después de validar
+    FE->>Dir: Muestra CVD y resultado firmado
     
     Note over Val: Ciudadano o entidad externa verifica validez legal
     actor Ciu as Ciudadano / Entidad

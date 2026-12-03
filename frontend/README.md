@@ -22,7 +22,7 @@ Concebido como una **Single Page Application (SPA)** de arquitectura moderna, re
 El sistema se encuentra alineado estrictamente con el marco legal peruano:
 - **TUO de la Ley N.° 27444 (LPAG):** Horario de corte legal a las **16:30 hrs** (radicación fuera de horario computable a las 08:00 hrs del día hábil siguiente), cómputo de plazos en días hábiles (excluyendo fines de semana, feriados nacionales y **feriados regionales de Ucayali**) y semáforo de alerta preventiva sobre el plazo legal máximo de 30 días hábiles.
 - **Modelo de Gestión Documental (MGD-PCM):** Generación y trazabilidad del Código Único de Trámite (**CUT** `EXP-YYYY-XXXXXX`), bitácora inmutable de eventos de auditoría y 4 métricas oficiales de desempeño (VTEP, TPR, ICL, PEO).
-- **Ley N.° 27269 y D.S. N.° 070-2013-PCM:** Integración con pasarela de firma digital **Refirma RENIEC**, visor de representaciones impresas con **estampa marginal oficial lateral derecha**, Código de Verificación Digital (**CVD** de 16 caracteres), código QR vectorial determinista y portal público de contrastación de autenticidad.
+- **Ley N.° 27269 y D.S. N.° 070-2013-PCM:** Integración web con **Firma Perú**, invocación local desde la PC del firmante mediante ClickOnce y DNIe, con validación en backend antes de registrar CVD y resolver el expediente. La activación real requiere credenciales institucionales; ver [guía de producción DNIe](../docs/FIRMA_DIGITAL_DNIE_PRODUCCION.md).
 - **Ley N.° 29733 (LPDP):** Validación estricta de consentimiento informado para tratamiento de datos personales en el registro de ciudadanos y apertura de Casilla Electrónica.
 - **Directiva N.° 001-2019-AGN:** Cuadro de Clasificación Documental (**CCD**) y foliación correlativa inmutable (F. 1 a N).
 - **Accesibilidad Universal WCAG 2.1 AA:** Ratios de contraste $\ge 4.5:1$, foco visible `:focus-visible`, soporte completo de navegación por teclado, roles ARIA y adaptaciones daltónicas.
@@ -235,7 +235,7 @@ El frontend contiene la totalidad de los 174 Story Points físicos en disco, div
   - `PlantillaResolucionEditor.tsx` (Editor y proyector estructurado de Resoluciones Directorales en formato estándar de hoja A4 con secciones VISTO, CONSIDERANDO y SE RESUELVE).
   - `AcademicWorkflowStepper.tsx` y `StageDetailCard.tsx` (Control de etapas académicas: Solicitud, Dictamen, Sustentación, Emisión RD y Registro Titulación).
   - `DocumentoCvdViewer.tsx` y `CvdStampBadge.tsx` (Representación impresa con estampa lateral derecha según D.S. 070-2013-PCM).
-  - `RefirmaConnectorModal.tsx` (Conector con la aplicación cliente oficial de Refirma RENIEC mediante protocolo URI `refirma://sign?...`).
+  - `FirmaPeruConnectorModal.tsx` (Invocación del Firmador Web Firma Perú y retorno del PDF para validación institucional).
   - `CvdVerificationResult.tsx` (Despliegue pericial del resultado de validación criptográfica).
 - **Pruebas Automatizadas:** 33 tests unitarios aprobados en 6 suites (`documentoCvdViewer`, `proyectorResoluciones`, `refirmaGateway`, `validadorCvd`, `useRefirmaGateway`, `ValidadorCvdPage`).
 
@@ -312,7 +312,7 @@ Herramienta WYSIWYG de proyección de documentos oficiales en hoja estandarizada
   - **VISTO:** Actuados, expedientes e informes técnicos sustentatorios.
   - **CONSIDERANDO:** Fundamentos de hecho y de derecho con soporte para agregar/eliminar cláusulas dinámicas.
   - **SE RESUELVE:** Articulado estructurado (`Art. 1°.-`, `Art. 2°.-`, etc.).
-  - **PIE DE FIRMA:** Espacio para firma digital del Director General e invocación de Refirma RENIEC.
+  - **PIE DE FIRMA:** Espacio para firma digital del Director General e invocación del Firmador Web Firma Perú.
 - Persistencia local y despacho inmediato a la pasarela de firma electrónica.
 
 ### 4. Visor CVD con Estampa Marginal Conforme al D.S. N.° 070-2013-PCM (`DocumentoCvdViewer.tsx`)
