@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import request from 'supertest';
 import { crearDespachadorPorDefecto } from '../../../../src/audit/despachador-notificaciones.js';
 import { OutboxWorker } from '../../../../src/audit/outbox-worker.js';
+import { insertarEvento } from '../../../../src/audit/evento-outbox.repository.js';
 import { obtenerConfiguracionS3 } from '../../../../src/config/s3.config.js';
 import { generarUrlPresigned } from '../../../../src/core/storage/s3-storage.service.js';
 import { construirApp } from '../../../../src/create-app.js';
@@ -130,6 +131,29 @@ describe('Casilla con PostgreSQL 18 temporal', () => {
     await pool.query("INSERT INTO sigd_org.area (area_id, codigo, nombre) VALUES ($1, $2, 'Area QA')",
       [area, `QA-${area.slice(0, 8)}`]);
     const expediente = await crearExpedienteCasilla(pool, ciudadano.personaId, area);
+    // Evidencia ficticia solo en esta base aislada: valida depósito, no una firma criptográfica real.
+    const hashFirmado = createHash('sha256').update(`Resolución QA ${expediente.id}`).digest('hex');
+    const bucketFirmado = 'qa-firma-aislada';
+    const keyFirmado = `resoluciones/${expediente.id}.pdf`;
+    const documento = await pool.query<{ documento_adjunto_id: string }>(
+      `INSERT INTO sigd_doc.documento_adjunto
+        (expediente_id, tipo_documental_id, nombre_archivo, s3_bucket, s3_key, sha256, tamano_bytes, mime_type)
+       SELECT $1, tipo_documental_id, 'resolucion QA.pdf', $2, $3, $4, 128, 'application/pdf'
+         FROM sigd_doc.tipo_documento WHERE codigo='RESOLUCION_DIRECTORAL'
+       RETURNING documento_adjunto_id`, [expediente.id, bucketFirmado, keyFirmado, hashFirmado],
+    );
+    const firma = await pool.query<{ cvd: string }>(
+      `INSERT INTO sigd_doc.firma_digital_documento
+        (documento_id, sha256_firmado, firmante, fecha_sello_tsa, s3_bucket, s3_key)
+       VALUES ($1, $2, 'Evidencia QA aislada', now(), $3, $4) RETURNING cvd`,
+      [documento.rows[0].documento_adjunto_id, hashFirmado, bucketFirmado, keyFirmado],
+    );
+    await pool.query(
+      `INSERT INTO sigd_doc.resolucion
+        (expediente_id, numero_borrador, tipo_resolucion, asunto, estado, fecha_proyeccion, firmado_en, documento_adjunto_id)
+       VALUES ($1, 'RD-2026-900001', 'DIRECTORAL_ADMINISTRATIVA', 'Resolución ficticia QA', 'FIRMADA', current_date, now(), $2)`,
+      [expediente.id, documento.rows[0].documento_adjunto_id],
+    );
     const contexto = crearContexto({ usuario_id: otro.id, unidad_organica_id: area });
     const productor = await pool.connect();
     try {
@@ -248,8 +272,14 @@ describe('Casilla con PostgreSQL 18 temporal', () => {
     expect((await consultarEstado()).rows).toEqual([{ estado: 'PROCESADO', intentos: 1 }]);
     expect(avisosObservacion()).toHaveLength(1);
     expect((await pool.query(
-      'SELECT usuario_id, cuerpo FROM sigd_auth.notificacion_casilla WHERE evento_outbox_id = $1', [atendido.id],
-    )).rows).toEqual([{ usuario_id: ciudadano.id, cuerpo: 'Atención ficticia' }]);
+      `SELECT usuario_id, cuerpo, tipo_acto, numero_documento, documento_url, hash_sha256, cvd
+         FROM sigd_auth.notificacion_casilla WHERE evento_outbox_id = $1`, [atendido.id],
+    )).rows).toEqual([{
+      usuario_id: ciudadano.id,
+      cuerpo: 'Atención ficticia Descargue la resolución firmada desde esta notificación.',
+      tipo_acto: 'RESOLUCION', numero_documento: 'RD-2026-900001',
+      documento_url: `s3://${bucketFirmado}/${keyFirmado}`, hash_sha256: hashFirmado, cvd: firma.rows[0].cvd,
+    }]);
 
     const auth = `Bearer ${accessToken}`;
     const antes = await request(app).get('/api/v1/casilla/estadisticas').set('Authorization', auth);
@@ -364,4 +394,28 @@ describe('Casilla con PostgreSQL 18 temporal', () => {
       await s3.detener();
     }
   }, 180_000);
+
+  it('mantiene pendiente una atención sin resolución firmada, sin depositar ni publicar un aviso', async () => {
+    const expediente = await crearExpedienteCasilla(pool, ciudadano.personaId);
+    const cliente = await pool.connect();
+    let id: string;
+    try {
+      id = await runWithContext(crearContexto({ usuario_id: otro.id }), () => insertarEvento(cliente, {
+        agregado: 'Expediente', tipo_evento: 'ExpedienteAtendido',
+        payload: {
+          destinatario_usuario_id: ciudadano.id,
+          identidad: { expediente_id: expediente.id, movimiento_id: randomUUID() },
+          contexto: { usuario_actor_id: otro.id }, datos_especificos: { resultado_resumen: 'Atención QA sin firma' },
+        },
+      }));
+    } finally { cliente.release(); }
+    const bus = new BusSse();
+    const publicar = vi.spyOn(bus, 'emitirEvento');
+    await new OutboxWorker(workerPool, crearDespachadorPorDefecto(bus)).ciclo();
+    expect((await pool.query('SELECT estado, intentos FROM sigd_audit.evento_outbox WHERE id_evento=$1', [id])).rows)
+      .toEqual([{ estado: 'PENDIENTE', intentos: 1 }]);
+    expect((await pool.query('SELECT id FROM sigd_auth.notificacion_casilla WHERE evento_outbox_id=$1', [id])).rowCount).toBe(0);
+    expect(publicar.mock.calls.some(([, datos]) => datos !== null && typeof datos === 'object'
+      && 'idEvento' in datos && datos.idEvento === id)).toBe(false);
+  });
 });

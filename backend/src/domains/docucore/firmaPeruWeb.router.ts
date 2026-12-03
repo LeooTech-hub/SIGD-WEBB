@@ -23,6 +23,7 @@ import {
   type SesionFirmaPeru,
 } from './firmaPeruSession.store.js';
 import { registrarCallbackRefirma } from './callbackRefirma.service.js';
+import { resolverHostPublicoFirmaPeru } from './firmaPeruConfig.js';
 
 const PDF_MAX_BYTES = 25 * 1024 * 1024;
 const PDF_MAGIC = Buffer.from('%PDF-');
@@ -90,7 +91,7 @@ function leerConfiguracion(): { config: ConfiguracionFirmaPeru | null; faltantes
   const tokenUrl = process.env.FIRMA_PERU_TOKEN_URL?.trim() ?? '';
   const validadorUrl = process.env.FIRMA_PERU_VALIDATOR_URL?.trim() ?? '';
   const validadorCredencial = process.env.FIRMA_PERU_VALIDATOR_CREDENTIAL?.trim() ?? '';
-  const hostPublico = (process.env.FIRMA_PERU_PUBLIC_BASE_URL ?? process.env.HOST_PUBLICO ?? '').trim();
+  const hostPublico = resolverHostPublicoFirmaPeru();
   const s3AccessKey = process.env.S3_ACCESS_KEY?.trim() ?? '';
   const s3SecretKey = process.env.S3_SECRET_KEY?.trim() ?? '';
   const esCredencialEjemplo = (valor: string) => /^(EXAMPLE|REPLACE|CHANGE_ME)/iu.test(valor);
