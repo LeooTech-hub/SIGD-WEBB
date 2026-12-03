@@ -54,12 +54,9 @@ const ConsultaPublicaPage = lazy(
 
 function RouteLoadingFallback() {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      style={{ padding: "20px", textAlign: "center", color: "#003366" }}
-    >
-      Cargando SIGD SUIZA…
+    <div className="sigd-route-loading" role="status" aria-live="polite">
+      <span className="sigd-route-loading-spinner" aria-hidden="true" />
+      <span>Cargando módulo…</span>
     </div>
   );
 }
