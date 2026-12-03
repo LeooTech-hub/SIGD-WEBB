@@ -41,7 +41,10 @@ describe('T-FE-MPV-17: Pruebas de Integración de Componentes - TramiteWizard', 
     sessionStorage.clear();
     vi.restoreAllMocks();
     useAuthStore.setState({usuario:{id:'10000000-0000-4000-8000-000000000001',idPersona:'20000000-0000-4000-8000-000000000001',nombreCompleto:'Usuario Prueba',correo:'prueba@example.test',rol:'DIRECTOR'}});
-    vi.spyOn(apiClient,'get').mockResolvedValue({data:[{id:'00000000-0000-0000-0000-000000000001',denominacion:'Certificado',unidad_organica:'Secretaria'},{id:'00000000-0000-0000-0000-000000000002',denominacion:'Titulo',unidad_organica:'Direccion'}]} as never);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
+      { id: '00000000-0000-0000-0000-000000000001', codigo: 'TUPA-001', denominacion: 'Certificado', unidad_organica: 'Secretaria' },
+      { id: '00000000-0000-0000-0000-000000000002', codigo: 'TUPA-002', denominacion: 'Titulo', unidad_organica: 'Direccion' },
+    ] } as never);
   });
 
   afterEach(() => {
@@ -392,9 +395,9 @@ describe('T-FE-MPV-17: Pruebas de Integración de Componentes - TramiteWizard', 
     expect(screen.getByText(/valeria\.rios@iestpsuiza\.edu\.pe/i)).toBeInTheDocument();
     expect(screen.getByText('942123456')).toBeInTheDocument();
 
-    // 2. Resumen Procedimiento (muestra nombre legible sin exponer el UUID técnico)
-    expect(screen.getByText('Titulo (Direccion)')).toBeInTheDocument();
-    expect(screen.queryByText('00000000-0000-0000-0000-000000000002')).not.toBeInTheDocument();
+    // 2. Resumen Procedimiento (muestra el código público, nombre y unidad)
+    expect(screen.getByText('TUPA-002 — Titulo (Direccion)')).toBeInTheDocument();
+    expect(screen.queryByText('00000000-0000-0000-0000-000000000002', { exact: false })).not.toBeInTheDocument();
     expect(screen.getByText(/Folios:/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Constancia de Egresado y No Adeudo Institucional/i)

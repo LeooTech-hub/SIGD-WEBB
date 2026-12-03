@@ -202,21 +202,21 @@ describe("AsistenteCore - Widget del Asistente Virtual", () => {
     ).toHaveLength(2);
   });
 
-  it("muestra la nube 'Tienes alguna duda' y abre el chat al pulsarla", async () => {
+  it("actualiza el nombre accesible y el estado del botón al abrir y cerrar el asistente", async () => {
     const user = userEvent.setup();
     render(<AsistenteVirtualWidget />);
 
-    const globo = screen.getByRole("button", { name: "Tienes alguna duda" });
-    expect(globo).toBeInTheDocument();
+    const abrir = screen.getByRole("button", { name: "Abrir asistente virtual" });
+    expect(abrir).toHaveAttribute("aria-expanded", "false");
+    await user.click(abrir);
 
-    await user.click(globo);
+    const cerrar = screen.getByRole("button", { name: "Cerrar asistente virtual" });
+    expect(cerrar).toHaveAttribute("aria-expanded", "true");
+    await user.click(cerrar);
 
     expect(
-      screen.queryByRole("button", { name: "Tienes alguna duda" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Cerrar asistente virtual" }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "Abrir asistente virtual" }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("permite reiniciar la conversación", async () => {
