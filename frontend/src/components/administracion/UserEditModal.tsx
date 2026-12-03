@@ -6,16 +6,13 @@ import { ShieldCheck, UserCog, X } from "lucide-react";
 import { extraerInvalidParams } from "../../services/adminUsuariosService";
 import type { ApiHttpError } from "../../types/api";
 import type {
-  AlcancePermiso,
   CatalogosInstitucionalesUsuario,
   EstadoUsuario,
   OpcionCatalogo,
   Usuario,
 } from "../../types/usuarioAdmin";
 import {
-  DESCRIPCION_ALCANCE,
   agruparPermisosPorModulo,
-  obtenerAlcancesParaCargoRol,
   obtenerCargosParaArea,
   obtenerRolesParaCargo,
 } from "./usuarioCatalogoHelpers";
@@ -39,7 +36,6 @@ interface Formulario {
   areaId: string;
   cargoId: string;
   rolIds: string[];
-  alcance: AlcancePermiso;
   estado: EstadoUsuario;
 }
 
@@ -71,7 +67,6 @@ export default function UserEditModal({
       areaId: usuario.areaId ?? "",
       cargoId: usuario.cargoId ?? "",
       rolIds: usuario.rolIds,
-      alcance: usuario.alcance ?? "AREA",
       estado: usuario.estado,
     },
   });
@@ -79,18 +74,12 @@ export default function UserEditModal({
   const areaId = watch("areaId");
   const cargoId = watch("cargoId");
   const rolIds = watch("rolIds");
-  const alcance = watch("alcance");
 
   const cargosDisponibles = useMemo(() => {
     if (!catalogosInstitucionales) return cargos;
     const filtrados = obtenerCargosParaArea(catalogosInstitucionales, areaId);
     return filtrados.length > 0 ? filtrados : cargos;
   }, [catalogosInstitucionales, areaId, cargos]);
-
-  const cargoActual = useMemo(
-    () => catalogosInstitucionales?.cargos.find((cargo) => cargo.id === cargoId) ?? null,
-    [catalogosInstitucionales, cargoId],
-  );
 
   const rolesDisponibles = useMemo(() => {
     if (!catalogosInstitucionales) return roles;
@@ -101,13 +90,6 @@ export default function UserEditModal({
           (r) => catalogosInstitucionales.actorEsSuperAdmin || !r.restringidoSuperAdmin || usuario.rolIds.includes(r.id),
         );
   }, [catalogosInstitucionales, cargoId, roles, usuario.rolIds]);
-
-  const alcancesConfig = useMemo(() => {
-    if (!catalogosInstitucionales) {
-      return { permitidos: ["AREA", "SUBAREAS", "GLOBAL"] as AlcancePermiso[], predeterminado: "AREA" as AlcancePermiso };
-    }
-    return obtenerAlcancesParaCargoRol(catalogosInstitucionales, cargoId, rolIds[0] ?? "");
-  }, [catalogosInstitucionales, cargoId, rolIds]);
 
   const rolesActualesDetallados = useMemo(() => {
     if (!catalogosInstitucionales) return [];
@@ -141,12 +123,6 @@ export default function UserEditModal({
     }
   }, [cargoId, rolIds, catalogosInstitucionales, setValue]);
 
-  useEffect(() => {
-    if (rolIds.length > 0 && !alcancesConfig.permitidos.includes(alcance)) {
-      setValue("alcance", alcancesConfig.predeterminado, { shouldValidate: false });
-    }
-  }, [rolIds, alcancesConfig, alcance, setValue]);
-
   async function enviar(valores: Formulario) {
     const nombre = (opciones: OpcionCatalogo[], id: string) => opciones.find((item) => item.id === id)?.nombre ?? "—";
     try {
@@ -164,7 +140,7 @@ export default function UserEditModal({
         rol: valores.rolIds.map((id) => nombre(roles, id)).join(", "),
         rolIds: valores.rolIds,
         roles: roles.filter((rol) => valores.rolIds.includes(rol.id)),
-        alcance: valores.alcance,
+        alcance: undefined,
         estado: valores.estado,
       });
     } catch (error) {
@@ -234,20 +210,10 @@ export default function UserEditModal({
               </div>
               {selector("areaId", "Área", areas)}
               {selector("cargoId", "Cargo", cargosDisponibles)}
-              <div>
-                <label htmlFor="usuario-rol-institucional" className="mb-1.5 block text-sm font-semibold">Rol institucional</label>
-                <input
-                  id="usuario-rol-institucional"
-                  readOnly
-                  value={cargoActual?.rolInstitucional ?? ""}
-                  placeholder="Se define según el cargo"
-                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"
-                />
-              </div>
             </div>
 
             <fieldset className="rounded-lg border border-slate-200 p-3.5">
-              <legend className="px-1 text-sm font-semibold">Roles de acceso al sistema</legend>
+              <legend className="px-1 text-sm font-semibold">Rol</legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {rolesDisponibles.map((rol) => (
                   <label key={rol.id} className="flex items-center gap-2 text-sm">
@@ -265,21 +231,7 @@ export default function UserEditModal({
               {errors.rolIds && <p className="mt-1 text-xs text-red-700">{errors.rolIds.message}</p>}
             </fieldset>
 
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="usuario-alcance" className="mb-1.5 block text-sm font-semibold">Alcance</label>
-                <select
-                  id="usuario-alcance"
-                  {...register("alcance")}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-                >
-                  {alcancesConfig.permitidos.map((item) => (
-                    <option key={item} value={item}>
-                      {DESCRIPCION_ALCANCE[item].titulo}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="usuario-estado" className="mb-1.5 block text-sm font-semibold">Estado</label>
                 <select
@@ -337,7 +289,7 @@ export default function UserEditModal({
               <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3">
                 <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-blue-900">
                   <ShieldCheck size={14} aria-hidden="true" />
-                  Permisos vigentes ({alcance})
+                  Permisos vigentes
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {permisosAgrupados.flatMap((g) => g.permisos).map((p) => (

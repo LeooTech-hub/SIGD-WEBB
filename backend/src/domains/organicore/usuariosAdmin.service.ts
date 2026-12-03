@@ -704,7 +704,7 @@ export function crearUsuariosAdminService(pool: Pool) {
 
       await validarRoles(cliente, rolesAgregar);
       let alcanceEfectivo: AlcancePermiso | undefined = datos.alcance;
-      if (cargoEfectivo && (rolesAgregar.length > 0 || datos.alcance !== undefined)) {
+      if (cargoEfectivo && (datos.cargoId !== undefined || rolesAgregar.length > 0 || datos.alcance !== undefined)) {
         const rolesParaValidar = rolesAgregar.length > 0
           ? rolesAgregar
           : (await cliente.query<{ rol_id: string }>(
@@ -713,13 +713,16 @@ export function crearUsuariosAdminService(pool: Pool) {
                   AND (vigente_hasta IS NULL OR vigente_hasta > now())`,
               [usuarioId],
             )).rows.map((r) => r.rol_id);
-        alcanceEfectivo = await validarCompatibilidadCargoRolYAlcance(
-          cliente,
-          cargoEfectivo,
-          rolesParaValidar.filter((id) => !rolesQuitar.includes(id)),
-          datos.alcance,
-          actor,
-        );
+        const rolesFinales = rolesParaValidar.filter((id) => !rolesQuitar.includes(id));
+        if (rolesFinales.length > 0) {
+          alcanceEfectivo = await validarCompatibilidadCargoRolYAlcance(
+            cliente,
+            cargoEfectivo,
+            rolesFinales,
+            datos.alcance,
+            actor,
+          );
+        }
       }
 
       if (rolesQuitar.length) {
@@ -734,7 +737,7 @@ export function crearUsuariosAdminService(pool: Pool) {
           [usuarioId, rolesAgregar, areaEfectiva ?? null, alcanceEfectivo ?? 'AREA'],
         );
       }
-      if (datos.alcance !== undefined || datos.areaId !== undefined) {
+      if (datos.alcance !== undefined || datos.areaId !== undefined || alcanceEfectivo !== undefined) {
         await cliente.query(
           `UPDATE sigd_org.usuario_rol
               SET area_id = COALESCE($2, area_id),
