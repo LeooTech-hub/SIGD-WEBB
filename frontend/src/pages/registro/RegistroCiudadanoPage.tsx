@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import PersonaNaturalForm from "../../components/registro/PersonaNaturalForm";
 import PersonaJuridicaForm from "../../components/registro/PersonaJuridicaForm";
 import type { Natural, Juridical } from "../../types/registroCiudadano";
 import { apiClient } from "../../api/client";
 
 export default function RegistroCiudadanoPage() {
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<"NATURAL" | "JURIDICA">("NATURAL");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -112,7 +113,7 @@ export default function RegistroCiudadanoPage() {
         </div>
         {error && <p role="alert" className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-red-800">{error}</p>}
         <label className="mb-4 flex gap-2 text-sm"><input type="checkbox" checked={aceptaNotificaciones} onChange={e=>setAceptaNotificaciones(e.target.checked)}/>Acepto recibir notificaciones (opcional)</label>
-        {successMessage && <Link className="mb-4 block text-blue-700 underline" to="/login">Iniciar sesión</Link>}
+        {successMessage && <Link className="mb-4 block text-blue-700 underline" to="/login" state={location.state}>Iniciar sesión</Link>}
 
         <div
           role="tabpanel"

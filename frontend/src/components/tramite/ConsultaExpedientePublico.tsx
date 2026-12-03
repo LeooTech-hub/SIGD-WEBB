@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
+import { ApiHttpError } from '../../types/api';
 import '../../styles/consulta-publica.css';
 
 export interface DtoDocumentoPublico {
@@ -136,11 +137,15 @@ export default function ConsultaExpedientePublico({
         `/api/v1/tramites/consulta-publica/${encodeURIComponent(trimmed)}`,
       );
       setResultado(res.data);
-    } catch {
+    } catch (error) {
       setResultado(null);
-      setError(
-        'No se encontró ningún expediente con el código CUT ingresado o ocurrió un error en la consulta.',
-      );
+      if (error instanceof ApiHttpError && error.status === 404) {
+        setError('No se encontró un expediente vigente con ese código CUT. Verifique el código e inténtelo nuevamente.');
+      } else if (error instanceof ApiHttpError && [400, 422].includes(error.status)) {
+        setError('El código CUT no tiene un formato válido. Revíselo e inténtelo nuevamente.');
+      } else {
+        setError('No fue posible consultar el expediente por un problema de conexión o del servicio. Inténtelo nuevamente más tarde.');
+      }
     } finally {
       setCargando(false);
     }

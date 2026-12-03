@@ -6,11 +6,12 @@ import { useAuthStore, type RolInstitucional } from '../../../src/stores/authSto
 
 const estadoReal = useAuthStore.getState();
 
-function renderLogin() {
-  return render(<MemoryRouter initialEntries={['/login']}><Routes>
+function renderLogin(initialEntry: string | { pathname: string; state?: unknown } = '/login') {
+  return render(<MemoryRouter initialEntries={[initialEntry]}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/" element={<h1>Panel de dirección</h1>} />
     <Route path="/expedientes" element={<h1>Expedientes</h1>} />
+    <Route path="/tramite" element={<h1>Mesa de Partes Virtual</h1>} />
   </Routes></MemoryRouter>);
 }
 
@@ -55,6 +56,23 @@ describe('LoginPage - autenticación y perfil efectivo', () => {
     expect(screen.getByRole('heading', { name: '¡Acceso autorizado!' })).toBeInTheDocument();
     await act(async () => vi.advanceTimersByTimeAsync(150));
     expect(screen.getByRole('heading', { name: 'Panel de dirección' })).toBeInTheDocument();
+  });
+
+  it('regresa al trámite solicitado después de iniciar sesión como estudiante', async () => {
+    const login = vi.fn(async () => {
+      useAuthStore.setState({ accessToken: 'token-real', usuario: {
+        id: 'estudiante-1', nombreCompleto: 'Estudiante SIGD', correo: 'estudiante@suiza.edu.pe',
+        rol: 'ESTUDIANTE', rolesAutorizados: ['ESTUDIANTE'], permisos: [],
+      }, isAuthenticated: true });
+      return { requiresRoleSelection: false };
+    });
+    useAuthStore.setState({ login });
+    renderLogin({ pathname: '/login', state: { from: { pathname: '/tramite' } } });
+    completarFormulario();
+
+    await act(async () => vi.advanceTimersByTimeAsync(220));
+    await act(async () => vi.advanceTimersByTimeAsync(150));
+    expect(screen.getByRole('heading', { name: 'Mesa de Partes Virtual' })).toBeVisible();
   });
 
   it('para múltiples roles muestra solo perfiles confirmados y conserva la identidad', async () => {

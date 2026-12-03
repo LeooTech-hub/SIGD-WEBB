@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import sigdLogoHeader from '../assets/sigd-logo-header.png';
 import campusLogin from '../assets/campus-iestp-suiza-login.png';
 import '../styles/login-institucional.css';
@@ -72,6 +72,27 @@ function esperar(ms: number) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 }
 
+function obtenerDestinoSolicitado(estado: unknown): string | null {
+  if (!estado || typeof estado !== 'object') return null;
+  const desde = (estado as { from?: unknown }).from;
+  if (!desde || typeof desde !== 'object') return null;
+
+  const ruta = desde as { pathname?: unknown; search?: unknown; hash?: unknown };
+  const pathname = ruta.pathname;
+  if (
+    typeof pathname !== 'string' ||
+    !pathname.startsWith('/') ||
+    pathname.startsWith('//') ||
+    pathname.includes('\\') ||
+    pathname === '/login' ||
+    pathname === '/registro'
+  ) return null;
+
+  const search = typeof ruta.search === 'string' && ruta.search.startsWith('?') ? ruta.search : '';
+  const hash = typeof ruta.hash === 'string' && ruta.hash.startsWith('#') ? ruta.hash : '';
+  return `${pathname}${search}${hash}`;
+}
+
 function mensajeDeError(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
     const candidate = error as { detail?: unknown; message?: unknown };
@@ -83,6 +104,8 @@ function mensajeDeError(error: unknown): string {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const destinoSolicitado = obtenerDestinoSolicitado(location.state);
   const login = useAuthStore((state) => state.login);
   const seleccionarPerfil = useAuthStore((state) => state.seleccionarPerfil);
   const selectionToken = useAuthStore((state) => state.selectionToken);
@@ -139,7 +162,7 @@ export default function LoginPage() {
 
     setFaseValidacion('autorizado');
     await esperar(movimientoReducido ? 150 : 1050);
-    navigate(DESTINO_POR_ROL[usuarioAutenticado.rol] ?? '/', { replace: true });
+    navigate(destinoSolicitado ?? DESTINO_POR_ROL[usuarioAutenticado.rol] ?? '/', { replace: true });
   }
 
   async function activarPerfil(rol: RolInstitucional) {
@@ -154,7 +177,7 @@ export default function LoginPage() {
       setFaseValidacion('autorizado');
       const movimientoReducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       await esperar(movimientoReducido ? 150 : 1050);
-      navigate(DESTINO_POR_ROL[usuarioAutenticado.rol] ?? '/', { replace: true });
+      navigate(destinoSolicitado ?? DESTINO_POR_ROL[usuarioAutenticado.rol] ?? '/', { replace: true });
     } catch (selectionError) {
       setError(mensajeDeError(selectionError));
       setFaseValidacion('rechazado');

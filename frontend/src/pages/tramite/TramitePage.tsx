@@ -157,10 +157,10 @@ function MesaPartesPublica() {
             </p>
           </div>
           <div className="sigd-public-cta-actions">
-            <Link to="/login" className="sigd-public-btn-primary">
+            <Link to="/login" state={{ from: { pathname: '/tramite' } }} className="sigd-public-btn-primary">
               Iniciar sesión para radicar
             </Link>
-            <Link to="/registro" className="sigd-public-btn-secondary">
+            <Link to="/registro" state={{ from: { pathname: '/tramite' } }} className="sigd-public-btn-secondary">
               Registrarme como ciudadano/estudiante
             </Link>
           </div>
