@@ -761,6 +761,11 @@ describe('migraciones correctivas (22, 23, 24): PostgreSQL 18 efímero, aislado,
       const cargoRes = await pool.query<{ cargo_id: string }>(
         "SELECT cargo_id FROM sigd_org.cargo WHERE codigo = 'JEFE_TI_QA'",
       );
+      // Mantener la validación institucional: asociar el cargo del fixture a su área QA.
+      await pool.query(
+        'INSERT INTO sigd_org.area_cargo (area_id, cargo_id, es_titular, vigente) VALUES ($1, $2, FALSE, TRUE)',
+        [area.id, cargoRes.rows[0]!.cargo_id],
+      );
       const rolesRes = await pool.query<{ rol_id: string; codigo: string }>(
         "SELECT rol_id, codigo FROM sigd_org.rol_sistema WHERE codigo IN ('ADMINISTRADOR', 'MESA_PARTES')",
       );
