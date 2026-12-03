@@ -4,7 +4,8 @@ import { OutboxWorker } from '../outbox-worker.js';
 import { crearDespachadorPorDefecto } from '../despachador-notificaciones.js';
 import { BusSse } from '../../modules/corelink/sseStream.service.js';
 import { BridgeNotificacion } from '../../core/realtime/bridge-notificacion.js';
-import { requireDatabaseUrl } from '../../config/runtime-safety.js';
+import { requireOutboxDatabaseUrl } from '../../config/runtime-safety.js';
+import { validarConfiguracionResend } from '../resend-mailer.js';
 
 /**
  * Entrypoint del worker Outbox como proceso independiente (`npm run
@@ -23,7 +24,15 @@ import { requireDatabaseUrl } from '../../config/runtime-safety.js';
  * el worker opera de forma aislada, útil para una ejecución de un solo proceso.
  */
 
-const databaseUrl = requireDatabaseUrl(process.env);
+const databaseUrl = requireOutboxDatabaseUrl(process.env);
+const canalOutbox = process.env.OUTBOX_CANAL ?? 'principal';
+if (!['todos', 'principal', 'correo'].includes(canalOutbox)) {
+  throw new Error('OUTBOX_CANAL debe ser todos, principal o correo.');
+}
+if (process.env.NODE_ENV === 'production' && canalOutbox === 'todos') {
+  throw new Error('En producción OUTBOX_CANAL debe separar principal y correo.');
+}
+if (canalOutbox !== 'principal') validarConfiguracionResend(process.env);
 
 const pool = crearPool(databaseUrl);
 const busSse = new BusSse();
@@ -38,7 +47,8 @@ await bridge?.iniciar().catch((error: unknown) => {
 });
 
 const worker = new OutboxWorker(pool, crearDespachadorPorDefecto(busSse, bridge), {
-  lote: Number(process.env.OUTBOX_LOTE ?? 100),
+  lote: canalOutbox === 'principal' ? Number(process.env.OUTBOX_LOTE ?? 100) : 1,
+  canal: canalOutbox as 'todos' | 'principal' | 'correo',
   maxIntentos: Number(process.env.OUTBOX_MAX_INTENTOS ?? 5),
   backoffBaseMs: Number(process.env.OUTBOX_BACKOFF_BASE_MS ?? 1000),
   backoffTechoMs: Number(process.env.OUTBOX_BACKOFF_TECHO_MS ?? 300000),

@@ -42,7 +42,7 @@ const tipoCasillaSql = `CASE ${Object.entries(prefijosTipo).map(([tipo, prefijos
 const proyeccionTipoSql = `${tipoCasillaSql} AS tipo_casilla`;
 
 const parametrosNotificacion = z.object({
-  id: z.guid({ error: 'El identificador de la notificación debe ser un UUID.' }),
+  id: z.string().uuid({ error: 'El identificador de la notificación debe ser un UUID.' }),
 });
 const confirmacionAcuse = z.object({
   confirmacionAdministrado: z.literal(true, { error: 'Confirme la recepción para registrar el primer acuse.' }),

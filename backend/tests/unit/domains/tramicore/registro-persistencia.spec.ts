@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { RadicacionVirtualService } from '../../../../src/domains/tramicore/radicacionVirtual.service.js';
+import { registrarActuacion } from '../../../../src/domains/rutadoc/derivaciones.service.js';
 import {
   radicacionVirtualSchema,
   type RadicacionVirtualInput,
@@ -172,6 +173,18 @@ function insert(rutas: Llamada[], tabla: string): Llamada {
 }
 
 describe('TramiCore · #14 persiste el trámite en sigd_tra', () => {
+  it('publica el registro como evento del expediente para el worker de notificaciones', async () => {
+    const { pool, cliente } = crearPoolGrabador(rutasFelices());
+    const servicio = new RadicacionVirtualService(pool as never, async () => []);
+    vi.mocked(registrarActuacion).mockClear();
+
+    const resultado = await radicar(servicio, cuerpoValido(), new Date('2026-10-19T15:00:00.000Z'));
+
+    expect(registrarActuacion).toHaveBeenCalledWith(
+      cliente, resultado.expedienteId, 'RECEPCION', {}, 'ExpedienteRadicado',
+    );
+  });
+
   it('inserta el expediente con la cabecera completa y el CUT devuelto', async () => {
     const { pool, llamadas } = crearPoolGrabador(rutasFelices());
     const servicio = new RadicacionVirtualService(pool as never, async () => []);

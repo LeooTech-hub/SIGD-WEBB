@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { ConsultaPublicaService } from './consultaPublica.service.js';
+import { despacharOutboxInmediato } from '../../audit/outbox-inmediato.js';
 import { RadicacionVirtualService, type ProveedorFeriados } from './radicacionVirtual.service.js';
 import { VentanillaPresencialService } from './ventanillaPresencial.service.js';
 import { consultaPublicaParamsSchema, radicacionVirtualSchema } from './tramites.schemas.js';
@@ -90,6 +91,7 @@ export function crearRouterTramites(
     setUsuarioId(cuenta.id_usuario);
     setUnidadOrganicaId(cuenta.area_id);
     const radicacion = await radicacionService.radicar(datos);
+    await despacharOutboxInmediato(pool);
     res.status(201).json({
       expedienteId: radicacion.expedienteId,
       cut: radicacion.cut,
@@ -111,6 +113,7 @@ export function crearRouterTramites(
     const resultado = await ventanillaService.registrarExpedienteVentanilla({
       ...datos, idOperadorVentanilla: operador.id_usuario,
     });
+    await despacharOutboxInmediato(pool);
     res.status(201).json(resultado);
   });
 
@@ -133,7 +136,16 @@ export function crearRouterTramites(
       ORDER BY codigo ASC;
     `;
     const resultado = await pool.query(query);
-    res.status(200).json(resultado.rows);
+    const codigosConImporteEnRevision = new Set(['ACA-39', 'BIE-14']);
+    const catalogo = resultado.rows.map((fila) => {
+      if (!codigosConImporteEnRevision.has(String(fila.codigo))) return fila;
+      return {
+        ...fila,
+        monto_soles: null,
+        derecho_pago_texto: 'Importe en revisión institucional. No efectuar pagos hasta su confirmación.',
+      };
+    });
+    res.status(200).json(catalogo);
   };
 
   router.get('/tramites/tipos', handlerTiposTupa);

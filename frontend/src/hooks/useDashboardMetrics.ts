@@ -26,8 +26,8 @@ export interface DashboardUnitOption {
 }
 
 export interface ExecutiveSummaryMetrics {
-  conformity: number;
-  growth: number;
+  conformity: number | null;
+  growth: number | null;
   desksHealth: string;
 }
 
@@ -46,6 +46,12 @@ function asRecord(value: unknown): Record<string, unknown> {
 function asNumber(value: unknown): number {
   const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : 0;
+}
+
+function asOptionalNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
 const MGD_COUNTER_FIELDS = [
@@ -88,7 +94,7 @@ function normalizeDashboard(value: unknown): DashboardEjecutivoData & {
     {id:'radicados',title:'Expedientes registrados',value:counters.nRadicados,unit:'casos'},
     {id:'vtep',title:'VTEP',value:asRecord(dto.vtep).valor,unit:'%',description:'Expedientes atendidos y archivados respecto de los registrados.'},
     {id:'tpr',title:'Tiempo de atencion',value:asRecord(dto.tprHorasHabiles).valor,unit:'horas',description:'Horas habiles de expedientes resueltos.'},
-    {id:'tro',title:'Resolucion oportuna',value:asRecord(dto.tro).valor,unit:'%'},
+    {id:'tro',title:'Resolucion oportuna',value:asRecord(dto.tro).valor,unit:'%',description:asNumber(counters.nResueltos) > 0 ? 'Expedientes resueltos dentro del plazo.' : 'Sin expedientes resueltos en el periodo; el 100 % es un valor neutro metodológico, no un resultado observado.'},
     {id:'teo',title:'Expedientes observados',value:asRecord(dto.teo).valor,unit:'%'},
   ] : [];
   const metrics: DashboardKpiMetric[] = rawMetrics.map((value, index) => {
@@ -163,14 +169,21 @@ function normalizeDashboard(value: unknown): DashboardEjecutivoData & {
     return id !== undefined && name !== undefined ? [{ id: String(id), name: String(name) }] : [];
   });
 
+  const conformitySource = dto.conformidadGlobal !== undefined
+    ? dto.conformidadGlobal
+    : dto.tasaCompletitud ?? dto.tasaResolucionOportuna;
+  const growthSource = dto.deltaMensual !== undefined
+    ? dto.deltaMensual
+    : dto.deltaPorcentaje;
+
   return {
     summary: { metrics },
     trend,
     estados,
     cuellosBotella,
     executive: {
-      conformity: asNumber(dto.conformidadGlobal ?? dto.tasaCompletitud ?? dto.tasaResolucionOportuna),
-      growth: asNumber(dto.deltaMensual ?? dto.deltaPorcentaje),
+      conformity: asOptionalNumber(conformitySource),
+      growth: asOptionalNumber(growthSource),
       desksHealth: String(dto.saludMesasPartes ?? dto.estadoOperativo ?? "Sin datos"),
     },
     units,
@@ -280,7 +293,7 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
         }));
 
       // Crecimiento real respecto al mes anterior basado en la serie mensual de radicados.
-      let deltaMensual = 0;
+      let deltaMensual: number | null = null;
       const puntoActual = serieCompleta.find((p) => p.periodKey === last);
       const lastDate = new Date(`${last}-01T00:00:00Z`);
       lastDate.setUTCMonth(lastDate.getUTCMonth() - 1);
@@ -289,7 +302,7 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
       if (params.periodo === "mensual" && puntoActual && puntoAnterior) {
         const curr = asNumber(puntoActual.radicados);
         const prev = asNumber(puntoAnterior.radicados);
-        deltaMensual = prev > 0 ? Math.round(((curr - prev) / prev) * 1000) / 10 : curr > 0 ? 100 : 0;
+        deltaMensual = prev > 0 ? Math.round(((curr - prev) / prev) * 1000) / 10 : null;
       } else {
         const conActividad = serieCompleta
           .filter((p) => p.periodKey >= first && p.periodKey <= last)
@@ -299,7 +312,7 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
           const idxReal = conActividad.length - 1 - ultimoConDatosIdx;
           const actual = asNumber(conActividad[idxReal]?.radicados);
           const anterior = idxReal > 0 ? asNumber(conActividad[idxReal - 1]?.radicados) : 0;
-          deltaMensual = anterior > 0 ? Math.round(((actual - anterior) / anterior) * 1000) / 10 : actual > 0 ? 100 : 0;
+          deltaMensual = anterior > 0 ? Math.round(((actual - anterior) / anterior) * 1000) / 10 : null;
         }
       }
       return normalizeDashboard({
@@ -311,7 +324,9 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
         tendencia: tendenciaFiltrada,
         cuellosBotella: Array.from(areas.values()),
         estados: stateCounts.map(([estado, n]) => ({ estado, porcentaje: ratio(n, counts.nRadicados ?? 0) })),
-        conformidadGlobal: ratio(counts.nResueltosDentroPlazo ?? 0, counts.nResueltos ?? 0),
+        conformidadGlobal: (counts.nResueltos ?? 0) > 0
+          ? ratio(counts.nResueltosDentroPlazo ?? 0, counts.nResueltos ?? 0)
+          : null,
         deltaMensual,
         saludMesasPartes: (counts.nRadicados ?? 0) > 0 || areas.size ? "Operativa · Con actividad registrada" : "Sin actividad registrada",
       });
@@ -335,7 +350,7 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
     trend: query.data?.trend ?? [],
     estados: query.data?.estados ?? [],
     cuellosBotella: query.data?.cuellosBotella ?? [],
-    executive: query.data?.executive ?? { conformity: 0, growth: 0, desksHealth: "Sin datos" },
+    executive: query.data?.executive ?? { conformity: null, growth: null, desksHealth: "Sin datos" },
     units: unitsQuery.data ?? query.data?.units ?? [],
     isLoading: query.isPending,
     isFetching: query.isFetching,

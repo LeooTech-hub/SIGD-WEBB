@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { VentanillaPresencialService } from '../../../../src/domains/tramicore/ventanillaPresencial.service.js';
+import { registrarActuacion } from '../../../../src/domains/rutadoc/derivaciones.service.js';
 import { TicketTermicoUtil } from '../../../../src/domains/tramicore/ticketTermico.util.js';
 import { consultarCargoFisico, ventanillaPresencialSchema } from '../../../../src/domains/tramicore/tramites.controller.js';
 vi.mock('../../../../src/domains/rutadoc/derivaciones.service.js', () => ({ registrarActuacion: vi.fn() }));
@@ -77,6 +78,18 @@ function insert(llamadas: Llamada[], tabla: string): Llamada {
 }
 
 describe('Módulo TramiCore - Ventanilla Presencial y Ticket', () => {
+  it('publica el registro presencial como evento del expediente para el worker', async () => {
+    const { pool } = crearPoolGrabador(rutasFelices());
+    const servicio = new VentanillaPresencialService(pool as never, async () => []);
+    vi.mocked(registrarActuacion).mockClear();
+
+    const resultado = await servicio.registrarExpedienteVentanilla(datosValidos());
+
+    expect(registrarActuacion).toHaveBeenCalledWith(
+      expect.any(Object), resultado.expedienteId, 'RECEPCION', {}, 'ExpedienteRadicado',
+    );
+  });
+
   it('escribe las cabeceras, el trámite y el asiento presencial con el mismo UUID', async () => {
     const { pool, llamadas } = crearPoolGrabador(rutasFelices());
     const servicio = new VentanillaPresencialService(pool as never, async () => []);

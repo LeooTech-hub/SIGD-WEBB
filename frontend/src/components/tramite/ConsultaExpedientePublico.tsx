@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
+import { ApiHttpError } from '../../types/api';
 import '../../styles/consulta-publica.css';
 
 export interface DtoDocumentoPublico {
@@ -63,28 +64,26 @@ export interface ConsultaExpedientePublicoProps {
 
 const ETAPAS_TRAMITE = [
   'Recepcionado',
-  'En evaluación',
-  'Resuelto',
-  'Notificado / Archivado',
+  'Calificación / revisión',
+  'Firma institucional',
+  'Resuelto / archivado',
 ] as const;
 
 export function calcularPasoEstado(estadoTramite: string): number {
   const normalizado = estadoTramite.trim().toUpperCase();
   if (
-    ['NOTIFICADO', 'ARCHIVADO', 'CERRADO', 'ENTREGADO'].includes(normalizado)
+    ['RESUELTO', 'APROBADO', 'FINALIZADO', 'ATENDIDO', 'CONCLUIDO',
+      'NOTIFICADO', 'ARCHIVADO', 'CERRADO', 'ENTREGADO'].includes(normalizado)
   ) {
     return 3;
   }
-  if (
-    ['RESUELTO', 'APROBADO', 'FINALIZADO', 'ATENDIDO', 'CONCLUIDO'].includes(
-      normalizado,
-    )
-  ) {
+  if (['EN_FIRMA', 'PENDIENTE_FIRMA'].includes(normalizado)) {
     return 2;
   }
   if (
     [
       'EN_TRAMITE',
+      'EN_CALIFICACION',
       'EN_EVALUACION',
       'DERIVADO',
       'OBSERVADO',
@@ -95,6 +94,20 @@ export function calcularPasoEstado(estadoTramite: string): number {
   ) {
     return 1;
   }
+  return 0;
+}
+
+export function calcularPorcentajeAvanceEstado(estadoTramite: string): number {
+  const normalizado = estadoTramite.trim().toUpperCase();
+  if (['RESUELTO', 'APROBADO', 'FINALIZADO', 'ATENDIDO', 'CONCLUIDO',
+    'NOTIFICADO', 'ARCHIVADO', 'CERRADO', 'ENTREGADO'].includes(normalizado)) return 100;
+  if (['EN_FIRMA', 'PENDIENTE_FIRMA'].includes(normalizado)) return 90;
+  if (normalizado === 'EN_REVISION') return 75;
+  if (normalizado === 'SUBSANADO') return 65;
+  if (normalizado === 'DERIVADO') return 55;
+  if (normalizado === 'OBSERVADO') return 45;
+  if (['EN_CALIFICACION', 'EN_EVALUACION', 'EN_TRAMITE', 'EN_PROCESO'].includes(normalizado)) return 40;
+  if (['REGISTRADO', 'RECEPCIONADO'].includes(normalizado)) return 25;
   return 0;
 }
 
@@ -136,11 +149,15 @@ export default function ConsultaExpedientePublico({
         `/api/v1/tramites/consulta-publica/${encodeURIComponent(trimmed)}`,
       );
       setResultado(res.data);
-    } catch {
+    } catch (error) {
       setResultado(null);
-      setError(
-        'No se encontró ningún expediente con el código CUT ingresado o ocurrió un error en la consulta.',
-      );
+      if (error instanceof ApiHttpError && error.status === 404) {
+        setError('No se encontró un expediente vigente con ese código CUT. Verifique el código e inténtelo nuevamente.');
+      } else if (error instanceof ApiHttpError && [400, 422].includes(error.status)) {
+        setError('El código CUT no tiene un formato válido. Revíselo e inténtelo nuevamente.');
+      } else {
+        setError('No fue posible consultar el expediente por un problema de conexión o del servicio. Inténtelo nuevamente más tarde.');
+      }
     } finally {
       setCargando(false);
     }
@@ -186,6 +203,7 @@ export default function ConsultaExpedientePublico({
   };
 
   const pasoActual = resultado ? calcularPasoEstado(resultado.estadoTramite) : 0;
+  const porcentajeAvance = resultado ? calcularPorcentajeAvanceEstado(resultado.estadoTramite) : 0;
 
   return (
     <div className="sigd-tracker">
@@ -383,7 +401,10 @@ export default function ConsultaExpedientePublico({
               <div className="sigd-tracker-stepper-wrap sigd-tracker-reveal sigd-tracker-reveal--d1">
                 <p className="sigd-tracker-stepper-heading">
                   <span>Estado del Flujo Documentario</span>
-                  <span>Etapa {pasoActual + 1} de {ETAPAS_TRAMITE.length}</span>
+                  <span>
+                    Etapa {pasoActual + 1} de {ETAPAS_TRAMITE.length} · {porcentajeAvance}%
+                    {porcentajeAvance === 100 ? ' (Trámite resuelto)' : ' (En proceso)'}
+                  </span>
                 </p>
                 <div className="sigd-tracker-stepper-stage">
                   <div className="sigd-tracker-stepper-track" aria-hidden="true">
@@ -391,7 +412,7 @@ export default function ConsultaExpedientePublico({
                       className="sigd-tracker-stepper-fill"
                       style={
                         {
-                          '--tracker-progress': String(pasoActual / 3),
+                            '--tracker-progress': String(porcentajeAvance / 100),
                         } as React.CSSProperties
                       }
                     />

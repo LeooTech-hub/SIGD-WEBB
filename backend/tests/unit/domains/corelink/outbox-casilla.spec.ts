@@ -85,4 +85,46 @@ describe('límite de transacción del depósito de Casilla', () => {
     expect(pasos).toContain('COMMIT');
     expect(emitir).not.toHaveBeenCalled();
   });
+
+  it('mantiene pendiente el evento de trámite y aumenta intentos si Resend falla', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const eventoTramite = {
+      id_evento: '44444444-4444-4444-8444-444444444444',
+      correlation_id: null,
+      agregado: 'Expediente',
+      tipo_evento: 'CorreoExpedienteArchivado',
+      payload: { identidad: {
+        expediente_id: '55555555-5555-4555-8555-555555555555',
+        movimiento_id: '66666666-6666-4666-8666-666666666666',
+      } },
+      intentos: 0,
+    };
+    const consultas: string[] = [];
+    const query = vi.fn(async (sql: string, _params?: unknown[]) => {
+      consultas.push(sql);
+      if (sql.includes('FOR UPDATE SKIP LOCKED')) return { rows: [eventoTramite] };
+      if (sql.includes('WITH movimientos AS')) return { rows: [{
+        cut: 'EXP-2026-000001', correo: 'titular@example.test',
+        nombre_solicitante: 'Titular', asunto: 'Solicitud de prueba', estado_nuevo: 'ARCHIVADO',
+      }] };
+      if (sql.includes('SET intentos = $2')) return { rowCount: 1, rows: [] };
+      return { command: sql, rows: [] };
+    });
+    const cliente = { query, release: vi.fn() } as unknown as PoolClient;
+    const pool = { connect: vi.fn(async () => cliente) } as unknown as Pool;
+    const mailer = { send: vi.fn(async () => { throw new Error('Resend respondió HTTP 503.'); }) };
+    const worker = new OutboxWorker(
+      pool,
+      crearDespachadorPorDefecto(new BusSse(), null, mailer),
+      { canal: 'correo', maxIntentos: 3, backoffBaseMs: 1, backoffTechoMs: 1 },
+    );
+
+    await expect(worker.ciclo()).resolves.toBe(0);
+
+    expect(mailer.send).toHaveBeenCalledOnce();
+    expect(consultas).toContain('ROLLBACK TO SAVEPOINT entrega_outbox');
+    expect(query.mock.calls.find(([sql]) => sql.includes('SET intentos = $2'))?.[1])
+      .toEqual([eventoTramite.id_evento, 1]);
+    expect(consultas.some((sql) => sql.includes("SET estado = 'PROCESADO'"))).toBe(false);
+  });
 });

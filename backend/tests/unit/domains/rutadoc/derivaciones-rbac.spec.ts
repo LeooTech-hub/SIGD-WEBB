@@ -29,6 +29,10 @@ describe('Seguridad RBAC/ABAC en actuaciones RutaDoc', () => {
   it.each([
     [`/api/v1/expedientes/${EXP_ID}/derivar`, { destinos: [{ area_destino_id: AREA_ID }], proveido: 'Derivar' }],
     [`/api/v1/expedientes/${EXP_ID}/movimientos/derivar`, { destinos: [{ area_destino_id: AREA_ID }], proveido: 'Derivar' }],
+    [`/api/v1/expedientes/${EXP_ID}/iniciar-calificacion`, { motivo: 'Iniciar la calificación' }],
+    [`/api/v1/expedientes/${EXP_ID}/iniciar-revision`, { motivo: 'Iniciar la revisión' }],
+    [`/api/v1/expedientes/${EXP_ID}/recibir-derivacion`, { motivo: 'Recepción por el área' }],
+    [`/api/v1/expedientes/${EXP_ID}/enviar-a-firma`, { motivo: 'Enviar a firma oficial' }],
     [`/api/v1/expedientes/${EXP_ID}/atender`, { resultado_resumen: 'Atendido' }],
     [`/api/v1/expedientes/${EXP_ID}/archivar`, { estante: 'A', balda: '1', caja: '1' }],
     [`/api/v1/expedientes/${EXP_ID}/observar`, { motivo: 'Falta firma' }],
@@ -54,6 +58,43 @@ describe('Seguridad RBAC/ABAC en actuaciones RutaDoc', () => {
       .post(`/api/v1/expedientes/${EXP_ID}/archivar`)
       .send({ estante: 'A', balda: '1', caja: '1' });
     expect(resArchivar.status).toBe(403);
+  });
+
+  it('exige permiso de firma institucional para registrar la atención resolutiva', async () => {
+    const revisor: ActorRutaDoc = {
+      id: '00000000-0000-4000-8000-000000000052',
+      roles: ['DOCENTE'],
+      permisos: ['EXPEDIENTE_RESOLVER'],
+      unidadOrganicaId: AREA_ID,
+    };
+    const res = await request(buildApp(revisor))
+      .post(`/api/v1/expedientes/${EXP_ID}/atender`)
+      .send({ resultado_resumen: 'Resolución lista para notificar' });
+
+    expect(res.status).toBe(403);
+  });
+
+  it.each([
+    [`/api/v1/expedientes/${EXP_ID}/iniciar-calificacion`, 'EXPEDIENTE_RESOLVER'],
+    [`/api/v1/expedientes/${EXP_ID}/iniciar-revision`, 'EXPEDIENTE_RESOLVER'],
+    [`/api/v1/expedientes/${EXP_ID}/recibir-derivacion`, 'EXPEDIENTE_RESOLVER'],
+    [`/api/v1/expedientes/${EXP_ID}/enviar-a-firma`, 'EXPEDIENTE_RESOLVER'],
+    [`/api/v1/expedientes/${EXP_ID}/atender`, 'FIRMA_FIRMAR'],
+  ])('acepta el permiso institucional requerido para %s y aplica validación de expediente/firma', async (path, permiso) => {
+    const actorAutorizado: ActorRutaDoc = {
+      id: '00000000-0000-4000-8000-000000000051',
+      roles: ['DOCENTE'],
+      permisos: [permiso],
+      unidadOrganicaId: AREA_ID,
+    };
+    const body = path.endsWith('/atender')
+      ? { resultado_resumen: 'Resolución lista para notificar' }
+      : { motivo: 'Actuación operativa de prueba' };
+    const res = await request(buildApp(actorAutorizado)).post(path).send(body);
+
+    // El pool simulado no contiene expediente ni resolución firmada: el RBAC
+    // debe permitir llegar a la validación de dominio, nunca responder 403.
+    expect(res.status).toBe(path.endsWith('/atender') ? 409 : 404);
   });
 
   it('permite al solicitante dueño del expediente invocar subsanar (llegando a verificación en BD -> 404 si no existe)', async () => {

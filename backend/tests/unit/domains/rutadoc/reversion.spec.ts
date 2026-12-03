@@ -25,9 +25,13 @@ const compensacion: FilaCompensacion = {
 };
 
 function preparar() {
+  const query = vi.fn(async (_sql: string, _params?: unknown[]) => ({
+    rows: [{ id_evento: '00000000-0000-4000-8000-000000000006' }],
+  }));
+  const cliente = { query } as unknown as PoolClient;
   const repo = {
     conBloqueo: vi.fn(async (_id: string, ejecutar: (cliente: PoolClient) => Promise<unknown>) =>
-      ejecutar({} as PoolClient)),
+      ejecutar(cliente)),
     existeExpediente: vi.fn().mockResolvedValue(true),
     porClave: vi.fn().mockResolvedValue(null),
     objetivo: vi.fn().mockResolvedValue(objetivo),
@@ -39,7 +43,7 @@ function preparar() {
   const folioPort = { solicitar: vi.fn().mockResolvedValue(undefined) };
   const servicio = new ServicioReversionRutaDoc(repo as unknown as RepositorioReversionRutaDoc,
     politica, undefined, folioPort);
-  return { repo, politica, folioPort, servicio };
+  return { repo, politica, folioPort, servicio, query };
 }
 
 describe('Reversión administrativa RutaDoc', () => {
@@ -129,6 +133,21 @@ describe('Reversión administrativa RutaDoc', () => {
     expect(folioPort.solicitar.mock.calls[0][1]).toMatchObject({ expedienteId: '42',
       movimientoOriginal: objetivo, movimientoCompensatorioId: compensacion.id_movimiento,
       motivo: comando.motivo, actor, correlationId: 'corr-1', claveIdempotencia: clave });
+  });
+
+  it('encola el aviso del estado restaurado en el mismo cliente transaccional', async () => {
+    const { servicio, query } = preparar();
+    const correlationId = '00000000-0000-4000-8000-000000000004';
+
+    await servicio.revertir('42', comando, actor, correlationId);
+
+    const llamada = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO sigd_audit.evento_outbox'));
+    expect(llamada?.[1]?.[0]).toBe(correlationId);
+    expect(llamada?.[1]?.[1]).toBe('Expediente');
+    expect(llamada?.[1]?.[2]).toBe('ExpedienteEstadoRevertido');
+    expect(JSON.parse(String(llamada?.[1]?.[3]))).toEqual({
+      identidad: { expediente_id: '42', movimiento_id: compensacion.id_movimiento },
+    });
   });
 
   it('repite la misma clave sin insertar otro movimiento', async () => {

@@ -61,6 +61,38 @@ describe('Dashboard con contrato consolidado y mensual real', () => {
     expect(card.textContent).toContain('45');
   });
 
+  it('no presenta como resultados observados la conformidad ni el crecimiento sin denominador', async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/tendencias')) {
+        return { data: [{ mes: 1, radicados: 0, atendidos: 0 }, { mes: 2, radicados: 2, atendidos: 0 }] } as never;
+      }
+      if (String(url).includes('/cuellos-botella') || String(url).includes('/unidades')) {
+        return { data: [] } as never;
+      }
+      return {
+        data: {
+          contadores: {
+            nRadicados: 2,
+            nAtendidos: 0,
+            nArchivados: 0,
+            nResueltos: 0,
+            nEnTramite: 2,
+            nObservados: 0,
+            nResueltosDentroPlazo: 0,
+            horasHabilesSuma: 0,
+          },
+        },
+      } as never;
+    });
+
+    renderDashboard();
+    await screen.findByText('Expedientes registrados');
+
+    expect(screen.getByText('Sin resoluciones')).toBeInTheDocument();
+    expect(screen.getByText('Sin base comparativa')).toBeInTheDocument();
+    expect(screen.getByText(/el 100 % es un valor neutro metodológico/i)).toBeInTheDocument();
+  });
+
   it('consulta un solo mes al seleccionar periodo mensual', async () => {
     respond();
     const user = userEvent.setup();
