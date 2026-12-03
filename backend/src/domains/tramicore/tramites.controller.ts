@@ -133,7 +133,16 @@ export function crearRouterTramites(
       ORDER BY codigo ASC;
     `;
     const resultado = await pool.query(query);
-    res.status(200).json(resultado.rows);
+    const codigosConImporteEnRevision = new Set(['ACA-39', 'BIE-14']);
+    const catalogo = resultado.rows.map((fila) => {
+      if (!codigosConImporteEnRevision.has(String(fila.codigo))) return fila;
+      return {
+        ...fila,
+        monto_soles: null,
+        derecho_pago_texto: 'Importe en revisión institucional. No efectuar pagos hasta su confirmación.',
+      };
+    });
+    res.status(200).json(catalogo);
   };
 
   router.get('/tramites/tipos', handlerTiposTupa);
