@@ -238,15 +238,14 @@ export default function UsuariosPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1380px] text-left">
+            <table className="w-full min-w-[1200px] text-left">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-6 py-3">Usuario</th>
                   <th className="px-6 py-3">DNI</th>
                   <th className="px-6 py-3">Área</th>
                   <th className="px-6 py-3">Cargo</th>
-                  <th className="px-6 py-3">Rol institucional</th>
-                  <th className="px-6 py-3">Rol de acceso al sistema</th>
+                  <th className="px-6 py-3">Rol</th>
                   <th className="px-6 py-3">Estado</th>
                   <th className="px-6 py-3">Último acceso</th>
                   <th className="px-6 py-3">Acciones</th>
@@ -256,7 +255,7 @@ export default function UsuariosPage() {
               <tbody className="divide-y divide-slate-100" aria-busy={isLoading}>
                 {isLoading && (
                   <tr>
-                    <td colSpan={9} className="px-6 py-10 text-center">
+                    <td colSpan={8} className="px-6 py-10 text-center">
                       <span className="sr-only">
                         Cargando directorio institucional de usuarios...
                       </span>
@@ -274,7 +273,7 @@ export default function UsuariosPage() {
 
                 {!isLoading && usuarios.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-6 py-10 text-center">
+                    <td colSpan={8} className="px-6 py-10 text-center">
                       <div className="rounded-lg bg-blue-50 px-6 py-8 text-blue-600">
                         <p className="font-semibold">
                           No se registran usuarios institucionales
@@ -302,16 +301,8 @@ export default function UsuariosPage() {
                       <td className="px-6 py-4 text-sm text-slate-600">
                         {usuario.cargo}
                       </td>
-                      <td className="px-6 py-4 text-sm text-slate-600">
-                        {usuario.rolInstitucional || "—"}
-                      </td>
                       <td className="px-6 py-4 text-sm">
                         <span>{usuario.roles.map((rol) => rol.nombre).join(", ") || usuario.rol}</span>
-                        {usuario.alcance && (
-                          <span className="ml-2 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                            {usuario.alcance}
-                          </span>
-                        )}
                       </td>
                       <td className="px-6 py-4">
                         <span

@@ -98,7 +98,7 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
     expect(screen.getByLabelText("Contraseña inicial")).toHaveAttribute("autocomplete", "new-password");
   });
 
-  it("filtra cargos por área, preselecciona rol/alcance, muestra vista previa y resetea al cambiar área", async () => {
+  it("filtra cargos por área, preselecciona rol compatible, muestra vista previa y resetea al cambiar área", async () => {
     const user = userEvent.setup();
     const catalogos = crearCatalogos();
     render(
@@ -114,7 +114,10 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
 
     const selectArea = screen.getByLabelText("Área");
     const selectCargo = screen.getByLabelText("Cargo") as HTMLSelectElement;
-    const selectRol = screen.getByLabelText("Rol de acceso al sistema") as HTMLSelectElement;
+    const selectRol = screen.getByLabelText("Rol") as HTMLSelectElement;
+
+    expect(screen.queryByLabelText(/Alcance/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Rol institucional/i)).not.toBeInTheDocument();
 
     expect(selectCargo).toBeDisabled();
     await user.selectOptions(selectArea, AREA_DIR);
@@ -124,7 +127,6 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
 
     await user.selectOptions(selectCargo, CARGO_DIR);
     await waitFor(() => expect(selectRol.value).toBe(ROL_DIR));
-    expect(screen.getByLabelText("Rol institucional")).toHaveValue("Director");
     expect(screen.getByText("Firmar documentos oficiales")).toBeInTheDocument();
 
     // Cambiar de área debe limpiar las selecciones previas incompatibles
@@ -151,7 +153,7 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
 
     await user.selectOptions(screen.getByLabelText("Área"), AREA_DIR);
     await user.selectOptions(screen.getByLabelText("Cargo"), CARGO_ADMIN);
-    const selectRol = screen.getByLabelText("Rol de acceso al sistema") as HTMLSelectElement;
+    const selectRol = screen.getByLabelText("Rol") as HTMLSelectElement;
     expect(Array.from(selectRol.options).map((o) => o.textContent)).not.toContain("Superadministrador del Sistema");
 
     await user.type(screen.getByLabelText("Teléfono"), "intruso@iestpsuiza.edu.pe");
@@ -193,8 +195,8 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
         areaId: AREA_TES,
         cargoId: CARGO_TES,
         rolId: ROL_TES,
-        alcance: "AREA",
       }),
     );
+    expect(onSave.mock.calls[0][0].alcance).toBeUndefined();
   });
 });

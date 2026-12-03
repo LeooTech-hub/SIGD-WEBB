@@ -15,18 +15,15 @@ import {
 
 import { extraerInvalidParams } from "../../services/adminUsuariosService";
 import type {
-  AlcancePermiso,
   CatalogosInstitucionalesUsuario,
   CrearUsuarioDTO,
   OpcionCatalogo,
   TipoDocumentoIdentidad,
 } from "../../types/usuarioAdmin";
 import {
-  DESCRIPCION_ALCANCE,
   agruparPermisosPorModulo,
   evaluarFortalezaPassword,
   generarPasswordSegura,
-  obtenerAlcancesParaCargoRol,
   obtenerCargosParaArea,
   obtenerRolesParaCargo,
 } from "./usuarioCatalogoHelpers";
@@ -50,7 +47,6 @@ interface FormularioRegistro {
   areaId: string;
   cargoId: string;
   rolId: string;
-  alcance: AlcancePermiso;
   passwordInicial: string;
   confirmarPassword: string;
 }
@@ -133,7 +129,6 @@ export default function UserCreateModal({
       areaId: "",
       cargoId: "",
       rolId: "",
-      alcance: "AREA",
       passwordInicial: "",
       confirmarPassword: "",
     },
@@ -143,7 +138,6 @@ export default function UserCreateModal({
   const areaId = watch("areaId");
   const cargoId = watch("cargoId");
   const rolId = watch("rolId");
-  const alcance = watch("alcance");
   const passwordInicial = watch("passwordInicial");
 
   const cargosDisponibles = useMemo(
@@ -154,11 +148,6 @@ export default function UserCreateModal({
   const rolesDisponibles = useMemo(
     () => obtenerRolesParaCargo(catalogos, cargoId),
     [catalogos, cargoId],
-  );
-
-  const alcancesConfig = useMemo(
-    () => obtenerAlcancesParaCargoRol(catalogos, cargoId, rolId),
-    [catalogos, cargoId, rolId],
   );
 
   const cargoActual = useMemo(
@@ -192,7 +181,6 @@ export default function UserCreateModal({
     if (!cargoValido) {
       setValue("cargoId", "", { shouldValidate: false });
       setValue("rolId", "", { shouldValidate: false });
-      setValue("alcance", "AREA", { shouldValidate: false });
     }
   }, [areaId, cargosDisponibles, cargoId, rolId, setValue]);
 
@@ -216,14 +204,6 @@ export default function UserCreateModal({
       }
     }
   }, [cargoId, rolesDisponibles, rolId, catalogos.matrizCargoRol, setValue]);
-
-  // Sincronización del alcance permitido para la combinación cargo + rol
-  useEffect(() => {
-    if (!rolId) return;
-    if (!alcancesConfig.permitidos.includes(alcance)) {
-      setValue("alcance", alcancesConfig.predeterminado, { shouldValidate: true });
-    }
-  }, [rolId, alcancesConfig, alcance, setValue]);
 
   useEffect(() => {
     const manejarEscape = (event: KeyboardEvent) => {
@@ -266,7 +246,6 @@ export default function UserCreateModal({
         areaId: valores.areaId,
         cargoId: valores.cargoId,
         rolId: valores.rolId,
-        alcance: valores.alcance,
         passwordInicial: valores.passwordInicial,
       });
     } catch (error) {
@@ -523,22 +502,9 @@ export default function UserCreateModal({
                   {errors.cargoId && <p className="mt-1 text-xs text-red-700" role="alert">{errors.cargoId.message}</p>}
                 </div>
 
-                <div>
-                  <label htmlFor="reg-rol-institucional" className="mb-1.5 block text-sm font-semibold text-slate-800">
-                    Rol institucional
-                  </label>
-                  <input
-                    id="reg-rol-institucional"
-                    readOnly
-                    value={cargoActual?.rolInstitucional ?? ""}
-                    placeholder="Se define según el cargo"
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"
-                  />
-                </div>
-
-                <div>
+                <div className="sm:col-span-2">
                   <label htmlFor="reg-rol" className="mb-1.5 block text-sm font-semibold text-slate-800">
-                    Rol de acceso al sistema
+                    Rol
                   </label>
                   <select
                     id="reg-rol"
@@ -559,29 +525,6 @@ export default function UserCreateModal({
                   )}
                   {errors.rolId && <p className="mt-1 text-xs text-red-700" role="alert">{errors.rolId.message}</p>}
                 </div>
-
-                <div>
-                  <label htmlFor="reg-alcance" className="mb-1.5 block text-sm font-semibold text-slate-800">
-                    Alcance de permisos
-                  </label>
-                  <select
-                    id="reg-alcance"
-                    disabled={!rolId}
-                    aria-invalid={errors.alcance ? "true" : "false"}
-                    {...register("alcance", { required: "Seleccione el alcance organizacional." })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-                  >
-                    {alcancesConfig.permitidos.map((item) => (
-                      <option key={item} value={item}>
-                        {DESCRIPCION_ALCANCE[item].titulo}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {DESCRIPCION_ALCANCE[alcance]?.detalle}
-                  </p>
-                  {errors.alcance && <p className="mt-1 text-xs text-red-700" role="alert">{errors.alcance.message}</p>}
-                </div>
               </div>
 
               {/* Vista previa de permisos */}
@@ -593,16 +536,11 @@ export default function UserCreateModal({
                       Vista previa de permisos autorizados
                     </span>
                   </div>
-                  {rolActual && (
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
-                      Alcance: {alcance}
-                    </span>
-                  )}
                 </div>
 
                 {!rolActual ? (
                   <p className="mt-2 text-xs text-slate-600">
-                    Seleccione un área, cargo y rol del sistema para revisar exactamente qué acciones está autorizando.
+                    Seleccione un área, cargo y rol para revisar exactamente qué acciones está autorizando.
                   </p>
                 ) : permisosAgrupados.length === 0 ? (
                   <p className="mt-2 text-xs text-slate-600">
