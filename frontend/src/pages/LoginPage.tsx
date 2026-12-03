@@ -259,7 +259,7 @@ export default function LoginPage() {
                       autoComplete="username"
                       value={identificador}
                       onChange={(event) => setIdentificador(event.target.value)}
-                      placeholder="DNI, usuario o correo institucional"
+                      placeholder="Correo institucional"
                       disabled={busy}
                     />
                   </span>
