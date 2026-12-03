@@ -40,6 +40,11 @@ describe("OrganiCore y Administración con PostgreSQL real", () => {
     const cargo = await pool.query<{ cargo_id: string }>(
       "SELECT cargo_id FROM sigd_org.cargo WHERE codigo = 'QA_PR166'",
     );
+    // El área nueva ya tiene una matriz de cargos; registrar explícitamente el cargo QA.
+    await pool.query(
+      "INSERT INTO sigd_org.area_cargo (area_id, cargo_id, es_titular, vigente) VALUES ($1, $2, FALSE, TRUE)",
+      [area.id, cargo.rows[0].cargo_id],
+    );
     const roles = await pool.query<{ rol_id: string; codigo: string }>(
       "SELECT rol_id, codigo FROM sigd_org.rol_sistema WHERE codigo IN ('ADMINISTRADOR', 'DIRECTOR') ORDER BY codigo",
     );
@@ -114,7 +119,7 @@ describe("OrganiCore y Administración con PostgreSQL real", () => {
     });
     expect(bloqueado.estado).toBe("BLOQUEADO");
     expect(bloqueado.roles).toHaveLength(1);
-    expect(bloqueado.roles[0].nombre).toContain("Administrador");
+    expect(bloqueado.roles[0].id).toBe(roles.rows.find((rol) => rol.codigo === "ADMINISTRADOR")!.rol_id);
 
     const reactivado = await usuarios.actualizarUsuario(creado.id, {
       rolesAgregar: [director.rol_id],

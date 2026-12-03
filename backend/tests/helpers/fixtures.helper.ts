@@ -5,9 +5,10 @@ import { firmarTokenAcceso } from '../../src/core/auth/jwt.service.js';
 import { obtenerPool } from './database.helper.js';
 
 export async function crearAreaPrueba(nombre = 'Área E2E', vigente = true, pool: Pool = obtenerPool()) {
+  const nombreUnico = `${nombre} ${randomBytes(6).toString('hex')}`;
   const { rows } = await pool.query<{ area_id: string }>(
     `INSERT INTO sigd_org.area (codigo, nombre, vigente) VALUES ($1, $2, $3) RETURNING area_id`,
-    [`E2E_${randomBytes(7).toString('hex')}`, nombre, vigente],
+    [`E2E_${randomBytes(7).toString('hex')}`, nombreUnico, vigente],
   );
   return rows[0].area_id;
 }
@@ -28,9 +29,9 @@ export async function crearCuentaPrueba(
   documento?: string,
   codigoRol = 'CIUDADANO',
 ) {
-  const persona = await crearPersonaPrueba(pool, documento);
-  const areaId = await crearAreaPrueba('Mesa E2E', true, pool);
   const sufijo = randomBytes(8).toString('hex');
+  const persona = await crearPersonaPrueba(pool, documento);
+  const areaId = await crearAreaPrueba(`Mesa E2E ${sufijo}`, true, pool);
   const passwordHash = await argon2.hash(randomBytes(24).toString('base64url'), { type: argon2.argon2id });
   const { rows } = await pool.query<{ id_usuario: string }>(
     `INSERT INTO sigd_auth.cuenta_usuario (id_persona, usuario, correo, password_hash)

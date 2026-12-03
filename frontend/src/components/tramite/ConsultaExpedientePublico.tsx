@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,6 +19,8 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { ApiHttpError } from '../../types/api';
+import ConsultaCutQrReader from './ConsultaCutQrReader';
+import type { ReferenciaConsultaQr } from './consultaCutQr';
 import '../../styles/consulta-publica.css';
 
 export interface DtoDocumentoPublico {
@@ -60,6 +62,7 @@ export interface ConsultaExpedientePublicoProps {
   subtitulo?: string;
   mostrarEnlacePortal?: boolean;
   asPageHeading?: boolean;
+  permitirLecturaQr?: boolean;
 }
 
 const ETAPAS_TRAMITE = [
@@ -118,6 +121,7 @@ export default function ConsultaExpedientePublico({
   subtitulo = 'IESTP "Suiza" — Sede Digital y Transparencia Documentaria (Ley N° 27444 / Ley N° 29733)',
   mostrarEnlacePortal = false,
   asPageHeading = false,
+  permitirLecturaQr = false,
 }: ConsultaExpedientePublicoProps) {
   const navigate = useNavigate();
   const inputId = useId();
@@ -127,6 +131,13 @@ export default function ConsultaExpedientePublico({
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [resolviendoQr, setResolviendoQr] = useState(false);
+  const consultaPendiente = useRef<string | null>(null);
+  const versionConsulta = useRef(0);
+  const qrPendiente = useRef(false);
+  const qrVigente = useRef(0);
+
+  useEffect(() => () => { qrVigente.current += 1; versionConsulta.current += 1; }, []);
 
   if (initialCut !== prevInitialCut) {
     setPrevInitialCut(initialCut);
@@ -140,6 +151,9 @@ export default function ConsultaExpedientePublico({
       return;
     }
 
+    if (consultaPendiente.current === trimmed) return;
+    consultaPendiente.current = trimmed;
+    const version = ++versionConsulta.current;
     setCargando(true);
     setError(null);
     setCopiado(false);
@@ -148,8 +162,10 @@ export default function ConsultaExpedientePublico({
       const res = await apiClient.get<DtoConsultaPublica>(
         `/api/v1/tramites/consulta-publica/${encodeURIComponent(trimmed)}`,
       );
+      if (version !== versionConsulta.current) return;
       setResultado(res.data);
     } catch (error) {
+      if (version !== versionConsulta.current) return;
       setResultado(null);
       if (error instanceof ApiHttpError && error.status === 404) {
         setError('No se encontró un expediente vigente con ese código CUT. Verifique el código e inténtelo nuevamente.');
@@ -159,7 +175,10 @@ export default function ConsultaExpedientePublico({
         setError('No fue posible consultar el expediente por un problema de conexión o del servicio. Inténtelo nuevamente más tarde.');
       }
     } finally {
-      setCargando(false);
+      if (version === versionConsulta.current) {
+        consultaPendiente.current = null;
+        setCargando(false);
+      }
     }
   }, []);
 
@@ -171,6 +190,7 @@ export default function ConsultaExpedientePublico({
 
   const handleBuscar = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (consultaPendiente.current || qrPendiente.current) return;
     const trimmed = cutInput.trim().toUpperCase();
     if (!trimmed) {
       setError('Por favor, ingrese un código CUT válido.');
@@ -181,6 +201,33 @@ export default function ConsultaExpedientePublico({
       return;
     }
     void consultar(trimmed);
+  };
+
+  const consultarQr = async (referencia: ReferenciaConsultaQr) => {
+    if (consultaPendiente.current || qrPendiente.current) return;
+    qrPendiente.current = true;
+    const version = ++qrVigente.current;
+    setResolviendoQr(true);
+    setError(null);
+    try {
+      const cut = referencia.tipo === 'cut' ? referencia.cut : (await apiClient.get<{ cut: string }>(
+        `/api/v1/tramites/consulta-publica/${referencia.codigo}`, { params: { h: referencia.huella } },
+      )).data.cut;
+      if (version !== qrVigente.current) return;
+      if (!/^EXP-\d{4}-\d{6}$/.test(cut)) throw new Error('Respuesta CUT inválida');
+      setCutInput(cut);
+      if (syncUrl && cut !== (initialCut ?? '').trim().toUpperCase()) navigate(`/consulta/${cut}`);
+      else await consultar(cut);
+    } catch (causa) {
+      if (version === qrVigente.current) {
+        setError(causa instanceof ApiHttpError && [400, 404, 422].includes(causa.status)
+          ? 'El QR no corresponde a un cargo vigente de SIGD. Verifica el cargo o escribe su CUT.'
+          : 'No se pudo consultar el QR. Comprueba tu conexión e inténtalo nuevamente.');
+      }
+    } finally {
+      qrPendiente.current = false;
+      if (version === qrVigente.current) setResolviendoQr(false);
+    }
   };
 
   const handleLimpiar = () => {
@@ -280,7 +327,7 @@ export default function ConsultaExpedientePublico({
 
           <button
             type="submit"
-            disabled={cargando}
+            disabled={cargando || resolviendoQr}
             className="sigd-tracker-submit"
           >
             {cargando ? (
@@ -296,6 +343,9 @@ export default function ConsultaExpedientePublico({
             )}
           </button>
         </form>
+
+        {permitirLecturaQr && <ConsultaCutQrReader disabled={cargando || resolviendoQr} onLeer={(qr) => void consultarQr(qr)} />}
+        {resolviendoQr && <p role="status">Consultando QR del cargo…</p>}
 
         {error && (
           <div role="alert" className="sigd-tracker-error">

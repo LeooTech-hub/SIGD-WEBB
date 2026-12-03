@@ -23,6 +23,7 @@ export default function ConsultaPublicaPage() {
           syncUrl
           mostrarEnlacePortal
           asPageHeading
+          permitirLecturaQr
         />
         <PagoResultadoPublico cut={cut} />
 

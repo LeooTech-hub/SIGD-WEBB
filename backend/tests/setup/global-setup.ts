@@ -40,6 +40,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     await pool.query('INSERT INTO public._sigd_integration_identity VALUES ($1::uuid, $2)',
       [randomUUID(), database]);
     process.env.TEST_DATABASE_URL = connectionString;
+    // La migración 33 requiere este rol externo; solo en el contenedor verificado.
+    await pool.query('CREATE ROLE sigd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION');
     await ejecutarMigraciones(pool);
     return async () => {
       await pool.end();

@@ -105,9 +105,9 @@ describe('Acceso público sin cuenta para consulta de documentación', () => {
     });
     expect(progreso).toBeInTheDocument();
     expect(progreso).toHaveTextContent('Recepcionado');
-    expect(progreso).toHaveTextContent('En evaluación');
-    expect(progreso).toHaveTextContent('Resuelto');
-    expect(progreso).toHaveTextContent('Notificado / Archivado');
+    expect(progreso).toHaveTextContent('Calificación / revisión');
+    expect(progreso).toHaveTextContent('Firma institucional');
+    expect(progreso).toHaveTextContent('Resuelto / archivado');
     expect(
       screen.getByRole('button', { name: /Copiar CUT/i }),
     ).toBeInTheDocument();

@@ -408,6 +408,8 @@ export async function iniciarClusterPostgresEfimero(): Promise<ClusterPostgresEf
       'INSERT INTO public._sigd_ephemeral_cluster_marker (cluster_token) VALUES ($1::uuid)',
       [clusterToken],
     );
+    // Prerrequisito de la migración 33, creado una vez en este clúster descartable.
+    await adminClient.query('CREATE ROLE sigd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION');
   } catch (error) {
     await adminClient.end().catch(() => undefined);
     await backend.detener();

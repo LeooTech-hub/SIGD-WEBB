@@ -49,15 +49,16 @@ describe('endpoints de lectura RutaDoc', () => {
   });
 
   it.each([
-    ['/api/v1/expedientes/00000000-0000-4000-8000-000000000012/derivar', { destinos: [{ area_destino_id: 'a1a1a1a1-a1a1-41a1-81a1-a1a1a1a1a1a1' }], proveido: 'Derivar' }],
-    ['/api/v1/expedientes/00000000-0000-4000-8000-000000000012/atender', { resultado_resumen: 'Atendido' }],
-    ['/api/v1/expedientes/00000000-0000-4000-8000-000000000012/archivar', { estante: 'A', balda: '1', caja: '1' }],
-  ])('registra la operación RutaDoc de main y exige identidad verificada: %s', async (path, body) => {
+    ['/api/v1/expedientes/00000000-0000-4000-8000-000000000012/derivar', { destinos: [{ area_destino_id: 'a1a1a1a1-a1a1-41a1-81a1-a1a1a1a1a1a1' }], proveido: 'Derivar' }, 404, undefined],
+    ['/api/v1/expedientes/00000000-0000-4000-8000-000000000012/atender', { resultado_resumen: 'Atendido' }, 409, 'RESOLUCION_FIRMADA_REQUERIDA'],
+    ['/api/v1/expedientes/00000000-0000-4000-8000-000000000012/archivar', { estante: 'A', balda: '1', caja: '1' }, 404, undefined],
+  ] as const)('registra la operación RutaDoc de main y exige identidad verificada: %s', async (path, body, status, code) => {
     const sinActor = await request(app(null)).post(path).set('x-usuario-id', 'no-verificado').send(body);
     expect(sinActor.status).toBe(401);
 
     const conActor = await request(app({ id: '00000000-0000-4000-8000-000000000007', roles: ['SUPER_ADMIN'] })).post(path).send(body);
-    // La ruta autenticó al actor y consultó el expediente; la base de prueba indica que no existe.
-    expect(conActor.status).toBe(404);
+    // Atender exige primero resolución firmada; las demás rutas no encuentran el expediente.
+    expect(conActor.status).toBe(status);
+    expect(conActor.body).toMatchObject({ status, ...(code ? { code } : {}) });
   });
 });

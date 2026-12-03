@@ -37,6 +37,18 @@ describe('contrato de arranque con Docker Compose', () => {
     expect(compose).toContain('OUTBOX_POLL_INTERVAL_MS: 5000');
   });
 
+  it('el smoke proporciona una conexión de outbox distinta y prepara el rol mínimo solo en CI', () => {
+    const smoke = readFileSync(`${raiz}/docker-compose.smoke.yml`, 'utf8');
+    const ci = readFileSync(`${raiz}/.github/workflows/ci.yml`, 'utf8');
+    const worker = new URL(smoke.match(/^\s+OUTBOX_DATABASE_URL: (.+)$/m)![1]);
+    const api = new URL(smoke.match(/^\s+DATABASE_URL: (.+)$/m)![1]);
+    expect(worker.username).toBe('sigd_smoke_worker');
+    expect(worker.username).not.toBe(api.username);
+    expect(worker.host + worker.pathname).toBe(api.host + api.pathname);
+    expect(ci).toContain('IN ROLE sigd_worker NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION');
+    expect(compose).not.toContain('smoke-only-worker-password');
+  });
+
   it('no inicia Vite hijo salvo que se solicite explícitamente', () => {
     expect(server).toContain("process.env.START_VITE_WITH_BACKEND === 'true'");
   });

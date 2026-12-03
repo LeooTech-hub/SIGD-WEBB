@@ -153,6 +153,16 @@ export function crearRouterTramites(
 
   // #16 — Consulta pública por CUT
   router.get('/tramites/consulta-publica/:cut', async (req: Request, res: Response) => {
+    const codigo = String(req.params.cut).trim().toUpperCase();
+    if (codigo.startsWith('CARGO-')) {
+      const qr = z.object({
+        codigo: z.string().regex(/^CARGO-[A-F0-9]{8}$/),
+        h: z.string().regex(/^[a-f0-9]{16}$/i).transform((valor) => valor.toLowerCase()),
+      }).parse({ codigo, h: req.query.h });
+      const cut = await consultaService.resolverCargoQr(qr.codigo, qr.h);
+      res.status(200).json({ cut });
+      return;
+    }
     const params = consultaPublicaParamsSchema.parse({ cut: req.params.cut });
     const consulta = await consultaService.consultarPorCut(params);
     res.status(200).json(consulta);

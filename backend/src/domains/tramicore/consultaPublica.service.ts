@@ -99,6 +99,20 @@ const VENTANA_ENMASCARADO = 2;
 export class ConsultaPublicaService {
   constructor(private readonly pool: Pool) {}
 
+  async resolverCargoQr(codigo: string, huella: string): Promise<string> {
+    const resultado = await this.pool.query<{ cut: string }>(
+      `SELECT e.codigo_expediente AS cut
+         FROM sigd_tra.cargo_digital c
+         JOIN sigd_tra.expediente e USING (expediente_id)
+         LEFT JOIN sigd_rut.estado_actual_expediente r USING (expediente_id)
+        WHERE c.codigo_cargo = $1 AND left(c.hash_sha256, 16) = $2
+          AND e.estado <> 'ANULADO' AND COALESCE(r.estado_nuevo, '') <> 'ANULADO'`,
+      [codigo, huella],
+    );
+    if (!resultado.rows[0]) throw new NotFoundError({ message: 'No existe un expediente vigente con el QR consultado.' });
+    return resultado.rows[0].cut;
+  }
+
   async consultarPorCut(params: ConsultaPublicaParams): Promise<DtoConsultaPublica> {
     const cliente = await this.pool.connect();
     try {
