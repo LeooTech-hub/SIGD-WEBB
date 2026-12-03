@@ -145,13 +145,24 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
     expect(reportesDenegado.status).toBe(403);
 
     // Editar usuario (nombre, área y estado) y verificar bloqueo + desbloqueo supervisado
+    const incompatible = await request(app)
+      .put(`/api/v1/admin/usuarios/${creado.body.id}`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ areaId: areaDirId, cargoId: cargoEspId });
+    expect(incompatible.status).toBe(400);
+    // La edición rechazada conserva la sesión: no asigna al cargo un rol incompatible.
+    expect((await request(app).get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${loginCorreo.body.accessToken}`)).status).toBe(200);
+
     const editado = await request(app)
       .put(`/api/v1/admin/usuarios/${creado.body.id}`)
       .set('Authorization', `Bearer ${superAdminToken}`)
-      .send({ nombres: 'Elena María', areaId: areaDirId, cargoId: cargoEspId, estado: 'BLOQUEADO' });
+      .send({ nombres: 'Elena María', areaId: areaDirId, cargoId: cargoEspId, rolId: rolEspecialistaId, estado: 'BLOQUEADO' });
     expect(editado.status).toBe(200);
     expect(editado.body.estado).toBe('BLOQUEADO');
     expect(editado.body.area.id).toBe(areaDirId);
+    expect(editado.body.roles).toHaveLength(1);
+    expect(editado.body.roles[0].id).toBe(rolEspecialistaId);
 
     // Sesión anterior revocada inmediatamente y nuevo login bloqueado (423)
     const tokenRevocado = await request(app)
