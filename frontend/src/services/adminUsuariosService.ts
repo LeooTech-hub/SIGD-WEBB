@@ -115,6 +115,7 @@ function normalizarUsuario(valor: unknown): Usuario | null {
     area: area.nombre,
     cargoId: cargo.id,
     cargo: cargo.nombre,
+    rolInstitucional: toStringValue(registro.rolInstitucional ?? registro.rol_institucional) || null,
     rolId: rol.id,
     rol: rol.nombre,
     rolIds: roles.map((item) => item.id),

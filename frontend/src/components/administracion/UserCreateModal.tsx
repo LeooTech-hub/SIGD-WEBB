@@ -80,6 +80,7 @@ function construirCatalogosLocales(
       codigo: c.codigo ?? c.id,
       nombre: c.nombre,
       descripcion: c.descripcion ?? null,
+      rolInstitucional: null,
     })),
     roles: roles.map((r) => ({
       id: r.id,
@@ -526,8 +527,21 @@ export default function UserCreateModal({
                 </div>
 
                 <div>
-                  <label htmlFor="reg-rol" className="mb-1.5 block text-sm font-semibold text-slate-800">
+                  <label htmlFor="reg-rol-institucional" className="mb-1.5 block text-sm font-semibold text-slate-800">
                     Rol institucional
+                  </label>
+                  <input
+                    id="reg-rol-institucional"
+                    readOnly
+                    value={cargoActual?.rolInstitucional ?? ""}
+                    placeholder="Se define según el cargo"
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="reg-rol" className="mb-1.5 block text-sm font-semibold text-slate-800">
+                    Rol de acceso al sistema
                   </label>
                   <select
                     id="reg-rol"

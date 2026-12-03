@@ -87,6 +87,11 @@ export default function UserEditModal({
     return filtrados.length > 0 ? filtrados : cargos;
   }, [catalogosInstitucionales, areaId, cargos]);
 
+  const cargoActual = useMemo(
+    () => catalogosInstitucionales?.cargos.find((cargo) => cargo.id === cargoId) ?? null,
+    [catalogosInstitucionales, cargoId],
+  );
+
   const rolesDisponibles = useMemo(() => {
     if (!catalogosInstitucionales) return roles;
     const filtrados = obtenerRolesParaCargo(catalogosInstitucionales, cargoId);
@@ -229,10 +234,20 @@ export default function UserEditModal({
               </div>
               {selector("areaId", "Área", areas)}
               {selector("cargoId", "Cargo", cargosDisponibles)}
+              <div>
+                <label htmlFor="usuario-rol-institucional" className="mb-1.5 block text-sm font-semibold">Rol institucional</label>
+                <input
+                  id="usuario-rol-institucional"
+                  readOnly
+                  value={cargoActual?.rolInstitucional ?? ""}
+                  placeholder="Se define según el cargo"
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"
+                />
+              </div>
             </div>
 
             <fieldset className="rounded-lg border border-slate-200 p-3.5">
-              <legend className="px-1 text-sm font-semibold">Roles activos</legend>
+              <legend className="px-1 text-sm font-semibold">Roles de acceso al sistema</legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {rolesDisponibles.map((rol) => (
                   <label key={rol.id} className="flex items-center gap-2 text-sm">

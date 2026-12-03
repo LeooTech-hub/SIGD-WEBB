@@ -26,6 +26,7 @@ export interface AreaCatalogo extends OpcionCatalogo {
 export interface CargoCatalogo extends OpcionCatalogo {
   codigo: string;
   descripcion: string | null;
+  rolInstitucional: string | null;
 }
 
 export interface PermisoCatalogo {
@@ -80,6 +81,7 @@ export interface Usuario {
   area: string;
   cargoId: string | null;
   cargo: string;
+  rolInstitucional?: string | null;
   rolId: string | null;
   rol: string;
   rolIds: string[];

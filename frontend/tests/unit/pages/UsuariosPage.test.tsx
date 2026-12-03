@@ -37,6 +37,7 @@ const USUARIOS: Usuario[] = [
     area: "Mesa de Partes",
     cargoId: CARGO_ID,
     cargo: "Asistente Administrativo",
+    rolInstitucional: "Operador de Mesa de Partes",
     rolId: ROL_ID,
     rol: "Operador",
     rolIds: [ROL_ID],
@@ -123,6 +124,9 @@ describe("UsuariosPage — ENT-M05-02 / T-FE-ADM-04 (filtrado y edición de usua
       await screen.findByText("Juan Carlos Pérez"),
     ).toBeInTheDocument();
     expect(screen.getByText("María Fernanda López")).toBeInTheDocument();
+    expect(screen.getByText("Rol institucional")).toBeInTheDocument();
+    expect(screen.getByText("Rol de acceso al sistema")).toBeInTheDocument();
+    expect(screen.getByText("Operador de Mesa de Partes")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith(
       "/api/v1/admin/usuarios",
       expect.objectContaining({ params: expect.any(Object) }),
@@ -290,7 +294,7 @@ describe("UsuariosPage — ENT-M05-02 / T-FE-ADM-04 (filtrado y edición de usua
     await usuario.type(within(dialogo).getByLabelText("Confirmación de contraseña"), "ClaveSegura2026!");
     await usuario.selectOptions(within(dialogo).getByLabelText("Área"), AREA_ID);
     await usuario.selectOptions(within(dialogo).getByLabelText("Cargo"), CARGO_ID);
-    await usuario.selectOptions(within(dialogo).getByLabelText("Rol institucional"), ROL_ID);
+    await usuario.selectOptions(within(dialogo).getByLabelText("Rol de acceso al sistema"), ROL_ID);
 
     await usuario.click(within(dialogo).getByRole("button", { name: "Registrar usuario" }));
 

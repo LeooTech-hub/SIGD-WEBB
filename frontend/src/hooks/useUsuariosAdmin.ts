@@ -48,6 +48,7 @@ function construirCatalogosFallback(
       codigo: c.codigo ?? c.id,
       nombre: c.nombre,
       descripcion: c.descripcion ?? null,
+      rolInstitucional: null,
     })),
     roles: catalogos.roles.map((r) => ({
       id: r.id,

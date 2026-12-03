@@ -23,6 +23,7 @@ export interface UsuarioDirectorio extends QueryResultRow {
   correo: string;
   area: ReferenciaCatalogo | null;
   cargo: ReferenciaCatalogo | null;
+  rolInstitucional?: string | null;
   rol: ReferenciaCatalogo | null;
   roles: ReferenciaCatalogo[];
   alcance?: AlcancePermiso;
@@ -43,7 +44,7 @@ export interface ActorAdminUsuarios {
 export interface CatalogosInstitucionalesResponse {
   tiposDocumento: Array<{ codigo: string; descripcion: string; largo: number; requiereRuc: boolean }>;
   areas: Array<{ id: string; codigo: string; nombre: string; padreId: string | null; path: string; nivel: number }>;
-  cargos: Array<{ id: string; codigo: string; nombre: string; descripcion: string | null }>;
+  cargos: Array<{ id: string; codigo: string; nombre: string; descripcion: string | null; rolInstitucional: string | null }>;
   roles: Array<{
     id: string;
     codigo: string;
@@ -74,6 +75,7 @@ const PROYECCION_USUARIO = `
     p.id_documento AS documento, cu.correo,
     CASE WHEN a.area_id IS NULL THEN NULL ELSE jsonb_build_object('id', a.area_id, 'nombre', a.nombre) END AS area,
     CASE WHEN c.cargo_id IS NULL THEN NULL ELSE jsonb_build_object('id', c.cargo_id, 'nombre', c.nombre) END AS cargo,
+    c.rol_institucional AS "rolInstitucional",
     roles_vigentes.roles -> 0 AS rol, roles_vigentes.roles AS roles,
     COALESCE(roles_vigentes.alcance_efectivo, 'AREA') AS alcance,
     COALESCE(roles_vigentes.permisos, '[]'::jsonb) AS permisos,
@@ -391,8 +393,9 @@ export function crearUsuariosAdminService(pool: Pool) {
           WHERE vigente = TRUE
           ORDER BY path ASC`,
       ),
-      pool.query<{ id: string; codigo: string; nombre: string; descripcion: string | null }>(
-        `SELECT cargo_id AS id, codigo, nombre, descripcion
+      pool.query<{ id: string; codigo: string; nombre: string; descripcion: string | null; rolInstitucional: string | null }>(
+        `SELECT cargo_id AS id, codigo, nombre, descripcion,
+                rol_institucional AS "rolInstitucional"
            FROM sigd_org.cargo
           WHERE vigente = TRUE
           ORDER BY nombre ASC`,

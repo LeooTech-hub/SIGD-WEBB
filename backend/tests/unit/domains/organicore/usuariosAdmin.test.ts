@@ -79,12 +79,32 @@ describe('UsuariosAdminService · lectura canónica', () => {
 
     expect(sql).toContain('cu.id_usuario AS id');
     expect(sql).toContain('cu.id_persona');
+    expect(sql).toContain('c.rol_institucional AS "rolInstitucional"');
     expect(sql).toContain('asignacion.id_usuario = cu.id_usuario');
     expect(sql).toContain('relacion.id_usuario = cu.id_usuario');
     expect(sql).toContain('FROM sigd_org.asignacion_personal');
     expect(sql).not.toContain('puesto_laboral');
     expect(sql).not.toContain('sigd_org.sede');
     expect(resultado.datos).toEqual([usuario]);
+  });
+
+  it('incluye la etiqueta de rol institucional en el catálogo de cargos', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [{ id: CARGO_ID, codigo: 'TESORERO', nombre: 'Tesorero', descripcion: null, rolInstitucional: 'Responsable de Tesorería' }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    const catalogos = await crearUsuariosAdminService(pool).obtenerCatalogosInstitucionales();
+    const queryCargos = String(query.mock.calls[2][0]);
+
+    expect(queryCargos).toContain('rol_institucional AS "rolInstitucional"');
+    expect(catalogos.cargos).toContainEqual(expect.objectContaining({
+      id: CARGO_ID,
+      rolInstitucional: 'Responsable de Tesorería',
+    }));
   });
 
   it('aplica filtros por área, rol y estado con parámetros independientes', async () => {

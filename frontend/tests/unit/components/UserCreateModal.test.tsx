@@ -26,9 +26,9 @@ function crearCatalogos(actorEsSuperAdmin = true): CatalogosInstitucionalesUsuar
       { id: AREA_TES, codigo: "TESORERIA", nombre: "Tesorería", padreId: AREA_DIR, path: "a.DIR.a.TESORERIA", nivel: 2 },
     ],
     cargos: [
-      { id: CARGO_DIR, codigo: "DIRECTOR_GENERAL", nombre: "Director General", descripcion: "Titular de Dirección." },
-      { id: CARGO_ADMIN, codigo: "ADMINISTRADOR_SISTEMA", nombre: "Administrador de Plataforma SIGD", descripcion: "Soporte técnico." },
-      { id: CARGO_TES, codigo: "TESORERO", nombre: "Tesorero", descripcion: "Gestión financiera de pagos TUPA." },
+      { id: CARGO_DIR, codigo: "DIRECTOR_GENERAL", nombre: "Director General", descripcion: "Titular de Dirección.", rolInstitucional: "Director" },
+      { id: CARGO_ADMIN, codigo: "ADMINISTRADOR_SISTEMA", nombre: "Administrador de Plataforma SIGD", descripcion: "Soporte técnico.", rolInstitucional: null },
+      { id: CARGO_TES, codigo: "TESORERO", nombre: "Tesorero", descripcion: "Gestión financiera de pagos TUPA.", rolInstitucional: "Responsable de Tesorería" },
     ],
     roles: [
       {
@@ -114,7 +114,7 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
 
     const selectArea = screen.getByLabelText("Área");
     const selectCargo = screen.getByLabelText("Cargo") as HTMLSelectElement;
-    const selectRol = screen.getByLabelText("Rol institucional") as HTMLSelectElement;
+    const selectRol = screen.getByLabelText("Rol de acceso al sistema") as HTMLSelectElement;
 
     expect(selectCargo).toBeDisabled();
     await user.selectOptions(selectArea, AREA_DIR);
@@ -124,6 +124,7 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
 
     await user.selectOptions(selectCargo, CARGO_DIR);
     await waitFor(() => expect(selectRol.value).toBe(ROL_DIR));
+    expect(screen.getByLabelText("Rol institucional")).toHaveValue("Director");
     expect(screen.getByText("Firmar documentos oficiales")).toBeInTheDocument();
 
     // Cambiar de área debe limpiar las selecciones previas incompatibles
@@ -150,7 +151,7 @@ describe("UserCreateModal — Formulario estructurado y selectores dependientes"
 
     await user.selectOptions(screen.getByLabelText("Área"), AREA_DIR);
     await user.selectOptions(screen.getByLabelText("Cargo"), CARGO_ADMIN);
-    const selectRol = screen.getByLabelText("Rol institucional") as HTMLSelectElement;
+    const selectRol = screen.getByLabelText("Rol de acceso al sistema") as HTMLSelectElement;
     expect(Array.from(selectRol.options).map((o) => o.textContent)).not.toContain("Superadministrador del Sistema");
 
     await user.type(screen.getByLabelText("Teléfono"), "intruso@iestpsuiza.edu.pe");
