@@ -120,7 +120,7 @@ export default function UsuariosPage() {
         description="Administración de cuentas, áreas, cargos, roles y estados."
       />
 
-      <section className="mx-auto max-w-7xl px-6 py-8">
+      <section className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8">
         <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <p className="text-sm text-slate-600">
             Directorio institucional de {totalUsuarios} cuentas registradas.
@@ -260,17 +260,17 @@ export default function UsuariosPage() {
           </div>
 
           <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Usuario</th>
-                  <th className="px-4 py-3">DNI</th>
-                  <th className="px-4 py-3">Área</th>
-                  <th className="px-4 py-3">Cargo</th>
-                  <th className="px-4 py-3">Rol</th>
-                  <th className="px-4 py-3">Estado</th>
-                  <th className="px-4 py-3">Último acceso</th>
-                  <th className="min-w-[260px] px-4 py-3">Acciones</th>
+                  <th className="px-2.5 py-3">Usuario</th>
+                  <th className="px-2.5 py-3">DNI</th>
+                  <th className="px-2.5 py-3">Área</th>
+                  <th className="px-2.5 py-3">Cargo</th>
+                  <th className="px-2.5 py-3">Rol</th>
+                  <th className="px-2.5 py-3">Estado</th>
+                  <th className="px-2.5 py-3">Último acceso</th>
+                  <th className="sticky right-0 z-10 w-[215px] min-w-[205px] bg-slate-50 px-2.5 py-3 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)] lg:static lg:shadow-none">Acciones</th>
                 </tr>
               </thead>
 
@@ -318,40 +318,40 @@ export default function UsuariosPage() {
                       eliminarPendiente && usuarioAEliminar?.id === usuario.id;
 
                     return (
-                      <tr key={usuario.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3.5">
-                          <p className="text-sm font-semibold">{usuario.nombre}</p>
-                          <p className="text-xs text-slate-500">{usuario.correo}</p>
+                      <tr key={usuario.id} className="group hover:bg-slate-50">
+                        <td className="max-w-[210px] px-2.5 py-3">
+                          <p className="text-sm font-semibold leading-snug">{usuario.nombre}</p>
+                          <p className="break-all text-xs text-slate-500">{usuario.correo}</p>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+                        <td className="whitespace-nowrap px-2.5 py-3 text-xs font-medium sm:text-sm">
                           {usuario.documento}
                         </td>
-                        <td className="px-4 py-3.5">
-                          <p className="text-sm font-medium">{usuario.area}</p>
+                        <td className="max-w-[130px] px-2.5 py-3">
+                          <p className="break-words text-xs font-medium sm:text-sm">{usuario.area}</p>
                         </td>
-                        <td className="px-4 py-3.5 text-sm text-slate-600">
-                          {usuario.cargo}
+                        <td className="max-w-[140px] px-2.5 py-3 text-xs text-slate-600 sm:text-sm">
+                          <span className="break-words">{usuario.cargo}</span>
                         </td>
-                        <td className="px-4 py-3.5 text-sm">
-                          <span>
+                        <td className="max-w-[150px] px-2.5 py-3 text-xs sm:text-sm">
+                          <span className="break-words">
                             {usuario.roles.map((rol) => rol.nombre).join(", ") || usuario.rol}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5">
+                        <td className="whitespace-nowrap px-2.5 py-3">
                           <span
-                            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${estiloEstado(
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${estiloEstado(
                               usuario.estado,
                             )}`}
                           >
                             {usuario.estado}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">
+                        <td className="max-w-[105px] px-2.5 py-3 text-xs text-slate-600">
                           {usuario.ultimoAcceso}
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="sticky right-0 z-10 w-[215px] min-w-[205px] bg-white/95 px-2.5 py-3 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)] backdrop-blur-sm group-hover:bg-slate-50 lg:static lg:bg-transparent lg:shadow-none lg:backdrop-blur-none">
                           {puedeGestionar || puedeEliminar ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="grid grid-cols-2 gap-1.5">
                               {puedeGestionar && (
                                 <>
                                   <button
@@ -361,7 +361,7 @@ export default function UsuariosPage() {
                                       setErrorServidor("");
                                       setUsuarioEditando({ ...usuario });
                                     }}
-                                    className="whitespace-nowrap rounded-lg border border-blue-300 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                    className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-blue-300 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50"
                                   >
                                     Administrar
                                   </button>
@@ -369,7 +369,7 @@ export default function UsuariosPage() {
                                     type="button"
                                     onClick={() => void alternarEstado(usuario.id)}
                                     disabled={guardarPendiente || esCuentaPropia}
-                                    className="whitespace-nowrap rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                                     title={
                                       esCuentaPropia
                                         ? "No puede desactivar su propia cuenta"
@@ -384,7 +384,7 @@ export default function UsuariosPage() {
                                       void alternarBloqueo(usuario.id, usuario.estado)
                                     }
                                     disabled={guardarPendiente || esCuentaPropia}
-                                    className="whitespace-nowrap rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-amber-300 px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
                                     title={
                                       esCuentaPropia
                                         ? "No puede bloquear su propia cuenta"
@@ -414,9 +414,9 @@ export default function UsuariosPage() {
                                       ? "No puede eliminar su propia cuenta"
                                       : "Eliminar usuario del sistema"
                                   }
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-300 bg-red-50/70 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-red-300 bg-red-50/70 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
-                                  <Trash2 size={14} aria-hidden="true" />
+                                  <Trash2 size={13} aria-hidden="true" />
                                   <span>
                                     {eliminandoEstaCuenta ? "Eliminando..." : "Eliminar"}
                                   </span>
