@@ -113,12 +113,14 @@ export default function PasarelaFirmaPage() {
           <Link to="/flujo-validez-legal" className="mb-4 inline-flex rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             ← Volver al módulo
           </Link>
-          <p className="text-xs font-bold uppercase tracking-widest text-blue-700">Firma digital · Sesión del director</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-blue-700">
+            Firma digital · Perfil activo: {usuario ? etiquetaRol(usuario.rol) : 'sesión institucional'}
+          </p>
           <h1 className="mt-1 text-2xl font-bold">Bandeja de resoluciones listas para firma</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
             Cada resolución debe estar enviada a firma en el flujo del expediente. El SIGD la registra como firmada únicamente después de validar el PDF en Firma Perú.
           </p>
-          {usuario && <p className="mt-3 text-sm font-semibold text-slate-800">Perfil activo: {etiquetaRol(usuario.rol)} · Firmante: {usuario.nombreCompleto}</p>}
+          {usuario && <p className="mt-3 text-sm font-semibold text-slate-800">Firmante: {usuario.nombreCompleto}</p>}
         </div>
       </header>
 
