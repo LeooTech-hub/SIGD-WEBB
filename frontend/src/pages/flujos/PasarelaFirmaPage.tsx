@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import FirmaDemoPractica from '../../components/firma/FirmaDemoPractica';
 import FirmaPeruConnectorModal from '../../components/firma/FirmaPeruConnectorModal';
 import { apiClient } from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
@@ -115,6 +116,8 @@ export default function PasarelaFirmaPage() {
       </header>
 
       <section className="mx-auto max-w-7xl space-y-5 px-6 py-8">
+        <FirmaDemoPractica />
+
         {estadoFirma && (
           <div className={`rounded-xl border p-4 ${estadoFirma.listo ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
             <p className={`font-bold ${estadoFirma.listo ? 'text-emerald-900' : 'text-amber-950'}`}>
