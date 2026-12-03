@@ -1,0 +1,8 @@
+.sigd-cut-qr { margin-top: 1rem; }
+.sigd-cut-qr-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.sigd-cut-qr button:disabled { opacity: .6; cursor: not-allowed; }
+.sigd-cut-qr-camera { margin-top: 1rem; padding: 1rem; border: 1px solid #cbd5e1; border-radius: 1rem; background: #f8fafc; color: #0f172a; }
+.sigd-cut-qr-camera video { display: block; width: 100%; max-width: 36rem; max-height: 60vh; margin: 0 auto; border-radius: .75rem; background: #0f172a; object-fit: contain; }
+.sigd-cut-qr p { margin: .75rem 0; }
+.sigd-cut-qr button:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+@media (max-width: 480px) { .sigd-cut-qr-actions > button { flex: 1 1 100%; justify-content: center; } }
