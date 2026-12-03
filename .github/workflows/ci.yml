@@ -171,6 +171,11 @@ jobs:
           "${compose[@]}" exec -T postgres sh -ec 'psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW ssl"'
           # Prerrequisito de la migración 33, solo en el PostgreSQL temporal del smoke.
           "${compose[@]}" exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE ROLE sigd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION"'
+          # Bootstrap exclusivo de CI: el worker usa un login propio miembro de sigd_worker.
+          "${compose[@]}" run --rm --no-deps migrator
+          "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sigd_smoke -d sigd_smoke --set=worker_password=smoke-only-worker-password <<'SQL'
+          CREATE ROLE sigd_smoke_worker LOGIN PASSWORD :'worker_password' IN ROLE sigd_worker NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+          SQL
           "${compose[@]}" up -d backend frontend --wait --wait-timeout 120
           "${compose[@]}" logs --no-color --timestamps migrator
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 "$backend_url/ready"
