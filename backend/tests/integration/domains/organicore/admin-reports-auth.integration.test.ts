@@ -157,7 +157,8 @@ describe('Suite Integral: Administración, Reportes y Autenticación (PostgreSQL
     const editado = await request(app)
       .put(`/api/v1/admin/usuarios/${creado.body.id}`)
       .set('Authorization', `Bearer ${superAdminToken}`)
-      .send({ nombres: 'Elena María', areaId: areaDirId, cargoId: cargoEspId, rolId: rolEspecialistaId, estado: 'BLOQUEADO' });
+      .send({ nombres: 'Elena María', areaId: areaDirId, cargoId: cargoEspId,
+        rolId: rolEspecialistaId, rolesQuitar: [rolMesaId], estado: 'BLOQUEADO' });
     expect(editado.status).toBe(200);
     expect(editado.body.estado).toBe('BLOQUEADO');
     expect(editado.body.area.id).toBe(areaDirId);
