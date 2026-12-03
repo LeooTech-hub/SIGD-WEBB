@@ -14,7 +14,11 @@ const EVENTOS_DIRECTOS = new Set([
 
 const EVENTOS_SEGUIMIENTO_RUTADOC = new Set([
   'ExpedienteRadicado',
+  'ExpedienteCalificacionIniciada',
   'ExpedienteDerivado',
+  'ExpedienteDerivacionRecibida',
+  'ExpedienteRevisionIniciada',
+  'ExpedienteEnviadoAFirma',
   'ExpedienteSubsanado',
   'ExpedienteArchivado',
 ]);
@@ -141,6 +145,42 @@ async function prepararRutaDoc(
     };
   }
 
+  const mensajesIntermedios: Record<string, { asunto: string; tipoActo: string; cuerpo: string }> = {
+    ExpedienteCalificacionIniciada: {
+      asunto: 'Comenzó la calificación de tu expediente',
+      tipoActo: 'NOTIFICACION DE CALIFICACION',
+      cuerpo: 'La institución inició la calificación de los requisitos presentados.',
+    },
+    ExpedienteDerivacionRecibida: {
+      asunto: 'El área responsable recibió tu expediente',
+      tipoActo: 'NOTIFICACION DE RECEPCION DE DERIVACION',
+      cuerpo: 'El área de destino recibió el expediente y continuará con su revisión.',
+    },
+    ExpedienteRevisionIniciada: {
+      asunto: 'Comenzó la revisión de tu expediente',
+      tipoActo: 'NOTIFICACION DE REVISION',
+      cuerpo: 'La institución inició la revisión del expediente.',
+    },
+    ExpedienteEnviadoAFirma: {
+      asunto: 'Tu expediente pasó a firma institucional',
+      tipoActo: 'NOTIFICACION DE ENVIO A FIRMA',
+      cuerpo: 'El expediente está en la etapa de firma institucional. La resolución aún no está emitida.',
+    },
+  };
+  const mensajeIntermedio = mensajesIntermedios[evento.tipo_evento];
+  if (mensajeIntermedio) {
+    return {
+      destinatario,
+      asunto: mensajeIntermedio.asunto,
+      cut: destinatario.codigo_expediente,
+      tipoActo: mensajeIntermedio.tipoActo,
+      cuerpo: datos_especificos.motivo
+        ? `${mensajeIntermedio.cuerpo} Motivo: ${datos_especificos.motivo}`
+        : mensajeIntermedio.cuerpo,
+      referencia: identidad.movimiento_id,
+    };
+  }
+
   return {
     destinatario,
     asunto: 'Documentación realizada al 100% — Expediente finalizado',
@@ -250,7 +290,11 @@ export class DestinoCasilla {
 
 const EVENTOS_CORREO_RUTADOC = new Set([
   'ExpedienteRadicado',
+  'ExpedienteCalificacionIniciada',
   'ExpedienteDerivado',
+  'ExpedienteDerivacionRecibida',
+  'ExpedienteRevisionIniciada',
+  'ExpedienteEnviadoAFirma',
   'ExpedienteObservado',
   'ExpedienteSubsanado',
   'ExpedienteAtendido',
@@ -268,6 +312,8 @@ async function notificarCorreoRutaDoc(pool: Pool, evento: EventoPendiente): Prom
     motivo?: string;
     resultado_resumen?: string;
   };
+  const contexto = evento.payload?.contexto as { area_origen_id?: string } | undefined;
+  const areaEventoId = datosEsp.areaId ?? contexto?.area_origen_id;
 
   const { rows } = await pool.query<{
     codigo_expediente: string;
@@ -289,7 +335,7 @@ async function notificarCorreoRutaDoc(pool: Pool, evento: EventoPendiente): Prom
        LEFT JOIN sigd_auth.cuenta_usuario c ON c.id_persona = e.solicitante_id AND c.activo = TRUE
       WHERE e.expediente_id = $1::uuid
       LIMIT 1`,
-    [expedienteId, datosEsp.areaId && /^[0-9a-f-]{36}$/i.test(datosEsp.areaId) ? datosEsp.areaId : null],
+    [expedienteId, areaEventoId && /^[0-9a-f-]{36}$/i.test(areaEventoId) ? areaEventoId : null],
   );
   const info = rows[0];
   if (!info) return;
@@ -314,11 +360,39 @@ async function notificarCorreoRutaDoc(pool: Pool, evento: EventoPendiente): Prom
       porcentajeAvance: 25,
       detalle: null,
     },
+    ExpedienteCalificacionIniciada: {
+      asunto: 'Comenzó la calificación de tu expediente',
+      tituloEtapa: 'Calificación de requisitos',
+      mensajePrincipal: 'La institución inició la calificación de los requisitos presentados.',
+      porcentajeAvance: 40,
+      detalle: datosEsp.motivo ?? null,
+    },
     ExpedienteDerivado: {
       asunto: `Tu trámite pasó al área: ${areaTexto}`,
       tituloEtapa: 'Pase de área registrado',
       mensajePrincipal: `Su documentación pasó al área de ${areaTexto} para continuar con su trámite.`,
       porcentajeAvance: 55,
+      detalle: datosEsp.motivo ?? null,
+    },
+    ExpedienteDerivacionRecibida: {
+      asunto: 'El área responsable recibió tu expediente',
+      tituloEtapa: 'Revisión en el área de destino',
+      mensajePrincipal: `El área de ${areaTexto} recibió el expediente y continuará con su revisión.`,
+      porcentajeAvance: 70,
+      detalle: datosEsp.motivo ?? null,
+    },
+    ExpedienteRevisionIniciada: {
+      asunto: 'Comenzó la revisión de tu expediente',
+      tituloEtapa: 'Revisión del expediente',
+      mensajePrincipal: 'La institución inició la revisión del expediente.',
+      porcentajeAvance: 75,
+      detalle: datosEsp.motivo ?? null,
+    },
+    ExpedienteEnviadoAFirma: {
+      asunto: 'Tu expediente pasó a firma institucional',
+      tituloEtapa: 'Pendiente de firma institucional',
+      mensajePrincipal: 'El expediente está en la etapa de firma institucional. La resolución aún no está emitida.',
+      porcentajeAvance: 90,
       detalle: datosEsp.motivo ?? null,
     },
     ExpedienteObservado: {

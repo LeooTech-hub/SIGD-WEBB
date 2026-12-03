@@ -67,6 +67,34 @@ describe('notificaciones de ciclo completo de trámite', () => {
     expect(JSON.parse(params[7])).toContain('Secretaría Académica');
   });
 
+  it.each([
+    ['ExpedienteCalificacionIniciada', 'calificación de los requisitos'],
+    ['ExpedienteDerivacionRecibida', 'área de destino recibió el expediente'],
+    ['ExpedienteRevisionIniciada', 'inició la revisión del expediente'],
+    ['ExpedienteEnviadoAFirma', 'resolución aún no está emitida'],
+  ])('notifica al administrado la etapa %s sin dar por finalizado el trámite', async (tipoEvento, textoEsperado) => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ...cuenta, codigo_expediente: CUT }] })
+      .mockResolvedValueOnce({ rows: [deposito] });
+    const cliente = { query } as unknown as PoolClient;
+
+    const res = await new DestinoCasilla().depositar({
+      ...baseEvento,
+      tipo_evento: tipoEvento,
+      payload: {
+        destinatario_usuario_id: USER,
+        identidad: { expediente_id: EXPEDIENTE, movimiento_id: MOVIMIENTO },
+        datos_especificos: { motivo: 'Continuar el flujo del expediente' },
+      },
+    }, cliente);
+
+    expect(res).toEqual(deposito);
+    const params = query.mock.calls[2][1];
+    expect(String(params[3])).not.toContain('100%');
+    expect(JSON.parse(String(params[7]))).toContain(textoEsperado);
+  });
+
   it('deposita notificación al 100% al archivar (ExpedienteArchivado)', async () => {
     const query = vi.fn()
       .mockResolvedValueOnce({ rows: [] })

@@ -5,11 +5,17 @@ import { AtenderExpedienteSchema } from './dto/atenderExpediente.dto.js';
 import { ArchivarExpedienteSchema } from './dto/archivarExpediente.dto.js';
 import { derivarExpediente, atenderExpediente, archivarExpediente, registrarActuacion } from './derivaciones.service.js';
 import type { ActorRutaDoc } from './rutadoc.types.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
+import { z } from 'zod';
+import type { EventoRutaDoc } from './rutadoc.fsm.js';
 import { despacharOutboxInmediato } from '../../audit/outbox-inmediato.js';
 
 const ROLES_DERIVAR = new Set(['SUPER_ADMIN', 'DIRECTOR', 'MESA_PARTES', 'DOCENTE']);
 const ROLES_RESOLVER = new Set(['SUPER_ADMIN', 'DIRECTOR', 'DOCENTE']);
+const ROLES_FIRMAR = new Set(['SUPER_ADMIN', 'DIRECTOR']);
+const motivoTransicionSchema = z.object({
+  motivo: z.string().trim().min(10).max(1000),
+}).strict();
 
 function tienePermisoORol(
   actor: ActorRutaDoc | undefined,
@@ -43,6 +49,58 @@ async function exigirAutorizacionOperacion(
 
 export function crearRouterDerivaciones(pool: Pool): Router {
   const router = Router();
+
+  const crearHandlerTransicion = (
+    evento: EventoRutaDoc,
+    estado: string,
+    tipoEvento: string,
+    permiso: string,
+    roles: ReadonlySet<string>,
+    exigirArea: boolean,
+  ) => async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const expedienteId = String(req.params.id);
+      await exigirAutorizacionOperacion(res, permiso, roles, expedienteId);
+      const { motivo } = motivoTransicionSchema.parse(req.body);
+      const cliente = await pool.connect();
+      try {
+        await cliente.query('BEGIN');
+        await registrarActuacion(cliente, expedienteId, evento, { motivo }, tipoEvento, exigirArea);
+        await cliente.query('COMMIT');
+      } catch (error) {
+        await cliente.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        cliente.release();
+      }
+      await despacharOutboxInmediato(pool);
+      res.status(200).json({
+        ok: true,
+        expedienteId,
+        estado,
+        mensaje: 'La transición fue registrada correctamente.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  router.post('/:id/iniciar-calificacion', crearHandlerTransicion(
+    'INICIAR_CALIFICACION', 'EN_CALIFICACION', 'ExpedienteCalificacionIniciada',
+    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+  ));
+  router.post('/:id/iniciar-revision', crearHandlerTransicion(
+    'INICIAR_REVISION', 'EN_REVISION', 'ExpedienteRevisionIniciada',
+    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+  ));
+  router.post('/:id/recibir-derivacion', crearHandlerTransicion(
+    'RECEPCION', 'EN_REVISION', 'ExpedienteDerivacionRecibida',
+    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+  ));
+  router.post('/:id/enviar-a-firma', crearHandlerTransicion(
+    'ENVIAR_A_FIRMA', 'EN_FIRMA', 'ExpedienteEnviadoAFirma',
+    'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+  ));
 
   // Endpoint #24 (T-BE-RD-06) - Derivación Documentaria
   // Prefijo esperado en app.ts: /api/v1/expedientes
@@ -91,11 +149,25 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   router.post('/:id/atender', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
-      await exigirAutorizacionOperacion(res, 'EXPEDIENTE_RESOLVER', ROLES_RESOLVER);
+      await exigirAutorizacionOperacion(res, 'FIRMA_FIRMAR', ROLES_FIRMAR);
       const datos = AtenderExpedienteSchema.parse(req.body);
       const cliente = await pool.connect();
       try {
         await cliente.query('BEGIN');
+        const resolucionFirmada = await cliente.query(
+          `SELECT 1
+             FROM sigd_doc.resolucion
+            WHERE expediente_id = $1::uuid
+              AND estado = 'FIRMADA'
+            LIMIT 1`,
+          [expedienteId],
+        );
+        if (resolucionFirmada.rowCount !== 1) {
+          throw new ConflictError({
+            code: 'RESOLUCION_FIRMADA_REQUERIDA',
+            detail: 'No se puede resolver el expediente sin una resolución firmada digitalmente y registrada por la pasarela institucional.',
+          });
+        }
         await atenderExpediente(cliente, expedienteId, datos);
         await cliente.query('COMMIT');
         await despacharOutboxInmediato(pool);
