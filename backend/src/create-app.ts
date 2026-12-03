@@ -1,6 +1,6 @@
 import { cuentaActual } from './core/auth/cuenta-actual.js';
-import express, { Express, type Request } from 'express';
-import helmet from 'helmet';
+import express, { Express, type Request, type RequestHandler } from 'express';
+import * as helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -40,6 +40,7 @@ import { crearRouterReportes } from './domains/corelink/reportes.router.js';
 
 // Módulos OrganiCore Maestras, Calendario y Organigrama
 import { crearRouterAdminMaestras } from './domains/organicore/adminMaestras.routes.js';
+import { TablasMaestrasService } from './domains/organicore/tablasMaestras.service.js';
 import { crearRouterAdminSeguridad } from './domains/organicore/adminSeguridad.routes.js';
 import { crearRouterAdminTesoreria, crearRouterTarifarioPublico } from './domains/tesoreria/tesoreria.routes.js';
 import { OrganigramaService } from './domains/organicore/organigrama.service.js';
@@ -119,7 +120,8 @@ export function construirApp(
   const app = express();
   app.disable('x-powered-by');
 
-  app.use(helmet());
+  const helmetMiddlewareFactory = helmet.default as unknown as () => RequestHandler;
+  app.use(helmetMiddlewareFactory());
   app.use(corsMiddleware);
   app.use((req, _res, next) => {
     if (process.env.NODE_ENV !== 'test') {
@@ -138,11 +140,6 @@ export function construirApp(
     },
   }));
   app.use(contextMiddleware);
-  app.use(
-    '/api/v1/admin',
-    autenticarJwt,
-    autorizarPermisos(pool, PERMISOS_RBAC.ADMIN_ACCESO),
-  );
 
   const loginRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -182,6 +179,7 @@ export function construirApp(
 
   // A signed access token is valid only while its persisted session remains active.
   // Public endpoints without a bearer token retain their existing route policy.
+  // Runs BEFORE `/api/v1/admin` guards so revoked sessions are rejected before RBAC lookups.
   app.use('/api', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, private');
     const authOperation = new Set([
@@ -210,6 +208,12 @@ export function construirApp(
       next(error);
     }
   });
+
+  app.use(
+    '/api/v1/admin',
+    autenticarJwt,
+    autorizarPermisos(pool, PERMISOS_RBAC.ADMIN_ACCESO),
+  );
 
   // Configuración de Pasarela y Sesiones de Firma (DocuCore - B_VALENTIN)
   const hostsPermitidos = (process.env.REFIRMA_HOSTS_PERMITIDOS ?? 'sigd.iestp-suiza.edu.pe')
@@ -243,6 +247,7 @@ export function construirApp(
       return {
         id: cuenta.id_usuario,
         roles: cuenta.roles,
+        permisos: cuenta.permisos,
         unidadOrganicaId: cuenta.area_id,
         puedeVerExpediente: async (expedienteId: string) => {
           try {
@@ -312,7 +317,8 @@ export function construirApp(
   /*
    * OrganiCore - Tablas Maestras y Calendario Laboral (Feriados Ucayali) (#47, #48, #49)
    */
-  const routerAdminMaestras = crearRouterAdminMaestras(pool);
+  const tablasMaestrasService = new TablasMaestrasService(pool);
+  const routerAdminMaestras = crearRouterAdminMaestras(pool, { tablasMaestras: tablasMaestrasService });
   app.use('/api/v1/admin', routerAdminMaestras);
   app.use('/api/v1/admin/seguridad', crearRouterAdminSeguridad(pool));
   app.get('/api/v1/admin/calendario/feriados', (req, res, next) => {
@@ -323,7 +329,9 @@ export function construirApp(
   /*
    * OrganiCore - Organigrama y Áreas Jerárquicas ltree (#44, #45)
    */
-  const organigramaCtrl = crearControladorOrganigrama(new OrganigramaService(pool));
+  const organigramaCtrl = crearControladorOrganigrama(
+    new OrganigramaService(pool, { onMutacion: () => tablasMaestrasService.invalidarCache() }),
+  );
   app.get(
     '/api/v1/admin/organigrama',
     autorizarPermisos(pool, PERMISOS_RBAC.ORGANIGRAMA_LEER),
@@ -416,15 +424,15 @@ export function construirApp(
         if (filtro.tabla) agregar('b.tabla = ?', filtro.tabla);
         if (filtro.operacion) agregar('b.operacion = ?', filtro.operacion);
         if (filtro.usuarioId) agregar('b.usuario_id = ?::uuid', filtro.usuarioId);
-        if (filtro.desde) agregar('b.fecha_hora >= ?::date', filtro.desde);
-        if (filtro.hasta) agregar("b.fecha_hora < (?::date + interval '1 day')", filtro.hasta);
+        if (filtro.desde) agregar("b.fecha_hora >= (?::date::timestamp AT TIME ZONE 'America/Lima')", filtro.desde);
+        if (filtro.hasta) agregar("b.fecha_hora < ((?::date + 1)::timestamp AT TIME ZONE 'America/Lima')", filtro.hasta);
         if (filtro.q) {
           agregar(
-            `concat_ws(' ', b.id_auditoria::text, b.correlation_id::text, COALESCE(b.usuario_id::text,''), COALESCE(cu.usuario,''), COALESCE(cu.correo,''), COALESCE(pn.nombre_completo,''), b.esquema, b.tabla, b.operacion, b.datos_despues::text) ILIKE ?`,
+            `concat_ws(' ', b.id_auditoria::text, b.correlation_id::text, COALESCE(b.usuario_id::text,''), COALESCE(cu.usuario,''), COALESCE(cu.correo,''), COALESCE(pn.nombre_completo,''), COALESCE(pj.razon_social,''), COALESCE(b.ip_origen::text,''), COALESCE(rol_act.rol_nombre,''), COALESCE(area_act.area_nombre,''), b.esquema, b.tabla, b.operacion, b.datos_despues::text) ILIKE ?`,
             `%${filtro.q}%`,
           );
         }
-        if (filtro.resultado === 'DENEGADO') condiciones.push("b.datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO')");
+        if (filtro.resultado === 'DENEGADO') condiciones.push("b.datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO','DENEGADO')");
         else if (filtro.resultado === 'CORRECTO') condiciones.push("(b.datos_despues->>'evento' = 'CORRECTO' OR b.datos_despues->>'evento' IS NULL)");
         else if (filtro.resultado) agregar("b.datos_despues->>'evento' = ?", filtro.resultado);
         const where = condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '';
@@ -453,7 +461,7 @@ export function construirApp(
         const { rows: totalRows } = await pool.query<{ total: number; exitosos: number; denegados: number; errores: number }>(
           `SELECT count(*)::int AS total,
                   count(*) FILTER (WHERE b.datos_despues->>'evento' = 'CORRECTO' OR b.datos_despues->>'evento' IS NULL)::int AS exitosos,
-                  count(*) FILTER (WHERE b.datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO'))::int AS denegados,
+                  count(*) FILTER (WHERE b.datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO','DENEGADO'))::int AS denegados,
                   count(*) FILTER (WHERE b.datos_despues->>'evento' = 'ERROR')::int AS errores
              FROM sigd_audit.bitacora_auditoria b${joins}${where}`,
           valores,
@@ -560,6 +568,7 @@ export function construirApp(
         datos_despues: { evento: 'CORRECTO', accion: 'ROL_CREADO', ...rol, permisos: permisosUnicos },
       });
       await cliente.query('COMMIT');
+      tablasMaestrasService.invalidarCache();
       res.status(201).json({ rol: { ...rol, usuarios: 0, permisos: permisosUnicos } });
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);
@@ -603,6 +612,7 @@ export function construirApp(
         datos_despues: { evento: 'CORRECTO', accion: 'ROL_ACTUALIZADO', ...actualizado.rows[0] },
       });
       await cliente.query('COMMIT');
+      tablasMaestrasService.invalidarCache();
       res.json({ rol: actualizado.rows[0] });
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);
@@ -654,6 +664,7 @@ export function construirApp(
         datos_despues: { evento: 'CORRECTO', accion: vigente ? 'ROL_ACTIVADO' : 'ROL_DESACTIVADO', ...actualizado.rows[0] },
       });
       await cliente.query('COMMIT');
+      tablasMaestrasService.invalidarCache();
       res.json({ rol: actualizado.rows[0] });
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);
@@ -674,20 +685,28 @@ export function construirApp(
           invalidParams: [{ name: 'permisos', reason: 'Debe ser un arreglo de códigos de permiso.' }],
         });
       }
+      const codigoNormalizado = String(req.params.codigo).trim().toUpperCase();
       const alias: Record<string, string[]> = {
         SUPER_ADMIN: ['ADMINISTRADOR'],
         DOCENTE: ['SECRETARIO', 'ESPECIALISTA'],
         ESTUDIANTE: ['CIUDADANO'],
       };
-      const codigosRol = alias[String(req.params.codigo)] ?? [String(req.params.codigo)];
-      const permisos = [...new Set(req.body.permisos as string[])];
+      const codigosRol = alias[codigoNormalizado] ?? [codigoNormalizado];
+      const permisos = [...new Set((req.body.permisos as string[]).map((p) => p.trim()).filter(Boolean))];
+      if (codigosRol.includes('ADMINISTRADOR') &&
+          (!permisos.includes(PERMISOS_RBAC.ADMIN_ACCESO) || !permisos.includes(PERMISOS_RBAC.ROLES_LEER))) {
+        throw new ConflictError({
+          code: 'PERMISOS_CRITICOS_PROTEGIDOS',
+          message: 'El rol Superadministrador debe conservar los permisos críticos de administración y roles.',
+        });
+      }
       await cliente.query('BEGIN');
       const roles = await cliente.query<{ rol_id: string; codigo: string }>(
         'SELECT rol_id, codigo FROM sigd_org.rol_sistema WHERE codigo = ANY($1::text[]) AND vigente=TRUE FOR UPDATE',
         [codigosRol],
       );
       if (roles.rows.length !== codigosRol.length) {
-        throw new NotFoundError({ message: `Rol ${String(req.params.codigo)} no encontrado.` });
+        throw new NotFoundError({ message: `Rol ${codigoNormalizado} no encontrado.` });
       }
       const encontrados = permisos.length === 0 ? { rows: [] as Array<{ permiso_id: string; codigo: string }> } :
         await cliente.query<{ permiso_id: string; codigo: string }>(
@@ -720,11 +739,12 @@ export function construirApp(
         esquema: 'sigd_org',
         tabla: 'rol_permiso',
         operacion: 'UPDATE',
-        datos_antes: { codigo: String(req.params.codigo), roles: roles.rows.map((r) => r.codigo), permisos: previos.rows.map((p) => p.codigo) },
-        datos_despues: { evento: 'CORRECTO', accion: 'PERMISOS_ROL_ACTUALIZADOS', codigo: String(req.params.codigo), roles: roles.rows.map((r) => r.codigo), permisos },
+        datos_antes: { codigo: codigoNormalizado, roles: roles.rows.map((r) => r.codigo), permisos: previos.rows.map((p) => p.codigo) },
+        datos_despues: { evento: 'CORRECTO', accion: 'PERMISOS_ROL_ACTUALIZADOS', codigo: codigoNormalizado, roles: roles.rows.map((r) => r.codigo), permisos },
       });
       await cliente.query('COMMIT');
-      res.json({ codigo: String(req.params.codigo), rolesActualizados: roles.rows.map((rol) => rol.codigo), permisos });
+      tablasMaestrasService.invalidarCache();
+      res.json({ codigo: codigoNormalizado, rolesActualizados: roles.rows.map((rol) => rol.codigo), permisos });
     } catch (error) {
       await cliente.query('ROLLBACK').catch(() => undefined);
       next(error);

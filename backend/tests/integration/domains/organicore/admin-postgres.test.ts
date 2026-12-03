@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import request from "supertest";
 
-import { construirApp } from "../../../../src/app.js";
+import { construirApp } from "../../../../src/create-app.js";
 import { verificarTokenAcceso } from "../../../../src/core/auth/jwt.service.js";
 import { CalendarioService } from "../../../../src/domains/organicore/calendario.service.js";
 import { OrganigramaService } from "../../../../src/domains/organicore/organigrama.service.js";

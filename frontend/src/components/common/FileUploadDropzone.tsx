@@ -10,6 +10,7 @@ interface FileUploadDropzoneProps {
   onUploaded?: (file: UploadedFile) => void;
   categoria?: string;
   demoMode?: boolean;
+  maxSizeMb?: number;
   onStatusChange?: (status: UploadStatus) => void;
 }
 
@@ -17,18 +18,20 @@ export default function FileUploadDropzone({
   onUploaded,
   categoria,
   demoMode = false,
+  maxSizeMb = 20,
   onStatusChange,
 }: FileUploadDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const { upload, cancel, status, progress, error, result } =
-    usePresignedUpload({ categoria, demoMode });
+    usePresignedUpload({ categoria, demoMode, maxSizeBytes: maxSizeMb * 1024 * 1024 });
   const isBusy =
     status === "validating" ||
     status === "hashing" ||
     status === "requesting-url" ||
-    status === "uploading";
+    status === "uploading" ||
+    status === "confirming";
 
   useEffect(() => {
     onStatusChange?.(status);
@@ -71,7 +74,7 @@ export default function FileUploadDropzone({
       >
         <strong className="block">Arrastre un PDF o seleccione un archivo</strong>
         <span id="pdf-dropzone-description" className="mt-1 block text-sm text-slate-500">
-          PDF de hasta 25 MB. Use Enter o Espacio para seleccionar un archivo.
+          PDF de hasta {maxSizeMb} MB. Use Enter o Espacio para seleccionar un archivo.
         </span>
         {demoMode && (
           <span className="mt-3 inline-block rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
@@ -100,10 +103,16 @@ export default function FileUploadDropzone({
         {status === "validating" && <p>Validando tipo y firma del archivo...</p>}
         {status === "hashing" && <p>Calculando SHA-256 localmente...</p>}
       </div>
-      {(status === "requesting-url" || status === "uploading") && (
+      {(status === "requesting-url" || status === "uploading" || status === "confirming") && (
         <div role="status" aria-live="polite" aria-atomic="true">
           <div className="mb-1 flex justify-between text-sm">
-            <span>{status === "uploading" ? "Subiendo a almacenamiento..." : "Solicitando URL prefirmada..."}</span>
+            <span>
+              {status === "confirming"
+                ? "Verificando huella SHA-256 en servidor..."
+                : status === "uploading"
+                  ? "Subiendo documento..."
+                  : "Iniciando transferencia segura..."}
+            </span>
             <span>{progress}%</span>
           </div>
           <progress

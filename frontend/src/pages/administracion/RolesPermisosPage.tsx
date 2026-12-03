@@ -19,6 +19,7 @@ export default function RolesPermisosPage() {
     mensaje,
     setMensaje,
     isLoading,
+    isSaving,
     isError,
     isLoaded,
     canEdit,
@@ -147,8 +148,9 @@ export default function RolesPermisosPage() {
                       {rolActual.id !== "SUPER_ADMIN" && rolActual.id !== "DOCENTE" && (
                         <button
                           type="button"
+                          disabled={isSaving}
                           onClick={() => void cambiarVigenciaRol(rolActual.id, rolActual.vigente === false)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                         >
                           {rolActual.vigente === false ? "Activar rol" : "Desactivar rol"}
                         </button>
@@ -186,10 +188,10 @@ export default function RolesPermisosPage() {
                   <button
                     type="button"
                     onClick={() => void guardarPermisos()}
-                    disabled={isLoading || !isLoaded || rolActual.vigente === false}
+                    disabled={isLoading || isSaving || !isLoaded || rolActual.vigente === false}
                     className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                   >
-                    Guardar permisos
+                    {isSaving ? "Guardando..." : "Guardar permisos"}
                   </button>
                 </div>
               ) : (

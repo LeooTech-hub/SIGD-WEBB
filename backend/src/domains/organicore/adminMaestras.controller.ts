@@ -29,9 +29,11 @@
 import { gzipSync } from 'node:zlib';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { ForbiddenError } from '../../shared/domain/errors/index.js';
 import {
   CalendarioService,
   construirVistaCalendario,
+  esquemaActualizarFeriado,
   esquemaConsultaCalendario,
   esquemaFeriadoExcepcional,
 } from './calendario.service.js';
@@ -70,8 +72,18 @@ const guardarItemSchema = z.object({
   nombre: z.string().trim().min(1).max(160),
   descripcion: z.string().trim().max(500).optional().nullable(),
   padreId: z.string().uuid().optional().nullable(),
+  extension: z.string().trim().min(1).max(10).regex(/^[A-Za-z0-9]+$/).optional(),
+  mimeType: z.string().trim().min(3).max(120).optional(),
+  tamanoMaximoMb: z.coerce.number().int().min(1).max(500).optional(),
+  exigeFirma: z.boolean().optional(),
 }).strict();
 const vigenciaSchema = z.object({ vigente: z.boolean() }).strict();
+
+function asegurarSuperAdminEnCatalogoRoles(req: Request, clave: ClaveCatalogo): void {
+  if (clave === 'roles' && !(req.cuentaActual?.roles.includes('SUPER_ADMIN') ?? false)) {
+    throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede gestionar roles del sistema.' });
+  }
+}
 
 /** Servicios que el router inyecta en los handlers. */
 export interface DependenciasController {
@@ -126,6 +138,15 @@ export function registrarFeriadoExcepcional(deps: DependenciasController) {
   };
 }
 
+export function actualizarFeriadoCalendario(deps: DependenciasController) {
+  return async function actualizarFeriadoCalendarioHandler(req: Request, res: Response): Promise<void> {
+    const id = idCatalogoSchema.parse(req.params.id);
+    const entrada = esquemaActualizarFeriado.parse(req.body);
+    const actualizado = await deps.calendario.actualizarFeriado(id, entrada);
+    res.json(actualizado);
+  };
+}
+
 export function cambiarVigenciaCalendario(deps: DependenciasController) {
   return async function cambiarVigenciaCalendarioHandler(req: Request, res: Response): Promise<void> {
     const id = idCatalogoSchema.parse(req.params.id);
@@ -158,6 +179,7 @@ export function listarTablasMaestras(deps: DependenciasController) {
 export function crearItemTablaMaestra(deps: DependenciasController) {
   return async function crearItemTablaMaestraHandler(req: Request, res: Response): Promise<void> {
     const clave = claveCatalogoSchema.parse(req.params.catalogo) as ClaveCatalogo;
+    asegurarSuperAdminEnCatalogoRoles(req, clave);
     await deps.tablasMaestras.crear(clave, guardarItemSchema.parse(req.body));
     res.status(201).json({ guardado: true });
   };
@@ -166,6 +188,7 @@ export function crearItemTablaMaestra(deps: DependenciasController) {
 export function actualizarItemTablaMaestra(deps: DependenciasController) {
   return async function actualizarItemTablaMaestraHandler(req: Request, res: Response): Promise<void> {
     const clave = claveCatalogoSchema.parse(req.params.catalogo) as ClaveCatalogo;
+    asegurarSuperAdminEnCatalogoRoles(req, clave);
     const id = idCatalogoSchema.parse(req.params.id);
     await deps.tablasMaestras.actualizar(clave, id, guardarItemSchema.parse(req.body));
     res.json({ guardado: true });
@@ -175,6 +198,7 @@ export function actualizarItemTablaMaestra(deps: DependenciasController) {
 export function cambiarVigenciaTablaMaestra(deps: DependenciasController) {
   return async function cambiarVigenciaTablaMaestraHandler(req: Request, res: Response): Promise<void> {
     const clave = claveCatalogoSchema.parse(req.params.catalogo) as ClaveCatalogo;
+    asegurarSuperAdminEnCatalogoRoles(req, clave);
     const id = idCatalogoSchema.parse(req.params.id);
     const { vigente } = vigenciaSchema.parse(req.body);
     await deps.tablasMaestras.cambiarVigencia(clave, id, vigente);

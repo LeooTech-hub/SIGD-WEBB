@@ -49,7 +49,7 @@ export function autenticarJwt(req: Request, _res: Response, next: NextFunction):
     throw new UnauthorizedError({ detail: 'El token está limitado a un recurso específico.' });
   }
   setUsuarioId(claims.sub);
-  req.cuentaActual = { idUsuario: claims.sub, roles: claims.roles };
+  req.cuentaActual = req.cuentaActual ?? { idUsuario: claims.sub, roles: claims.roles };
   next();
 }
 

@@ -43,4 +43,15 @@ describe('serializeError (matriz sección 6 del entregable 01)', () => {
     const serializado = serializeError(error);
     expect(serializado).toMatchObject({ status: 409, code: 'DOCUMENTO_DUPLICADO' });
   });
+
+  it('mapea saturación del pooler (EMAXCONNSESSION), SQLSTATE 53300 y timeout de conexión a 503 DATABASE_UNAVAILABLE', () => {
+    const maxConn = Object.assign(new Error('max clients reached in session mode'), { code: 'EMAXCONNSESSION' });
+    expect(serializeError(maxConn)).toMatchObject({ status: 503, code: 'DATABASE_UNAVAILABLE' });
+
+    const tooMany = Object.assign(new Error('sorry, too many clients already'), { code: '53300' });
+    expect(serializeError(tooMany)).toMatchObject({ status: 503, code: 'DATABASE_UNAVAILABLE' });
+
+    const timeout = new Error('timeout exceeded when trying to connect');
+    expect(serializeError(timeout)).toMatchObject({ status: 503, code: 'DATABASE_UNAVAILABLE' });
+  });
 });

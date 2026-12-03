@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { firmarTokenAcceso } from '../../../../src/core/auth/jwt.service.js';
 
 const ADMIN = firmarTokenAcceso({ sub: '11111111-1111-1111-1111-111111111111', roles: ['SUPER_ADMIN'], rolesAutorizados: ['SUPER_ADMIN'] });
@@ -124,7 +124,7 @@ describe('rutas de seguridad y calendario administrativo', () => {
     const call = query.mock.calls.find(([sql]) => sql.includes('SELECT id_auditoria') && sql.includes('FROM sigd_audit.bitacora_auditoria'));
     expect(call?.[0]).toContain('fecha_hora AS creado_en');
     expect(call?.[0]).toContain('count(*) OVER()');
-    expect(call?.[0]).toContain("datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO')");
+    expect(call?.[0]).toContain("datos_despues->>'evento' IN ('FALLIDO','BLOQUEADO','DENEGADO')");
     expect(call?.[1]).toEqual(expect.arrayContaining([5, 10, 'sigd_auth', '%persona%']));
   });
 

@@ -66,14 +66,26 @@ function aAreas(nodos: NodoAreaApi[]): AreaOrganica[] {
 }
 
 async function obtenerTablasMaestras() {
-  const [maestras, organigrama, sedesRes] = await Promise.all([
+  const [maestras, organigramaRes, sedesRes] = await Promise.all([
     apiClient.get<{ catalogos: CatalogoApi[] }>("/api/v1/admin/tablas-maestras", { params: { solo_activos: false, recargar: true } }),
-    apiClient.get<NodoAreaApi[]>("/api/v1/admin/organigrama"),
+    apiClient.get<NodoAreaApi[]>("/api/v1/admin/organigrama").catch(() => null),
     apiClient.get<{ sedes: SedeApi[] }>("/api/v1/admin/maestras/sede", { params: { solo_activos: false } }).catch(() => ({ data: { sedes: [] as SedeApi[] } })),
   ]);
+  const catalogos = maestras.data.catalogos ?? [];
+  const areasOrganicas = organigramaRes
+    ? aAreas(organigramaRes.data ?? [])
+    : (catalogos.find((c) => c.clave === "areas")?.items ?? []).map((item) => ({
+        id: item.id,
+        codigo: item.codigo,
+        nombre: item.nombre,
+        ruta: typeof item.extra?.path === "string" ? item.extra.path : item.codigo,
+        padreId: typeof item.extra?.padreId === "string" ? item.extra.padreId : null,
+        detalle: "Unidad orgánica institucional",
+        estado: item.vigente ? ("Activo" as const) : ("Inactivo" as const),
+      }));
   return {
-    registros: aRegistros(maestras.data.catalogos ?? [], sedesRes.data.sedes ?? []),
-    areasOrganicas: aAreas(organigrama.data ?? []),
+    registros: aRegistros(catalogos, sedesRes.data.sedes ?? []),
+    areasOrganicas,
   };
 }
 

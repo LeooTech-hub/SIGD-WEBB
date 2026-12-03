@@ -48,6 +48,7 @@ export default function OrganigramaPage() {
   const [nombre, setNombre] = useState("");
   const [padreId, setPadreId] = useState("");
 
+  const areaEditada = editandoId ? areas.find((a) => a.id === editandoId) : undefined;
   const cargar = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -216,9 +217,15 @@ export default function OrganigramaPage() {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   >
                     <option value="">Nivel raíz</option>
-                    {areas.filter((a) => a.id !== editandoId && a.estado === "Activo").map((a) => (
-                      <option key={a.id} value={a.id}>{a.codigo} — {a.nombre}</option>
-                    ))}
+                    {areas
+                      .filter((a) =>
+                        a.id !== editandoId &&
+                        a.estado === "Activo" &&
+                        (!areaEditada || !a.ruta.startsWith(`${areaEditada.ruta}.`))
+                      )
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>{a.codigo} — {a.nombre}</option>
+                      ))}
                   </select>
                 </div>
                 <div className="flex justify-end gap-2 md:col-span-3">

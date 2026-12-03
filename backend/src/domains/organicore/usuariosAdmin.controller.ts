@@ -76,6 +76,10 @@ export function crearUsuariosAdminController(
       const resultado =
         await service.crearUsuario(
           datos,
+          {
+            idUsuario: req.cuentaActual?.idUsuario,
+            esSuperAdmin: req.cuentaActual?.roles.includes('SUPER_ADMIN') ?? false,
+          },
         );
 
       res.status(201).json(resultado);
@@ -110,6 +114,10 @@ export function crearUsuariosAdminController(
         await service.actualizarUsuario(
           id,
           datos,
+          {
+            idUsuario: req.cuentaActual?.idUsuario,
+            esSuperAdmin: req.cuentaActual?.roles.includes('SUPER_ADMIN') ?? false,
+          },
         );
 
       res.status(200).json(resultado);

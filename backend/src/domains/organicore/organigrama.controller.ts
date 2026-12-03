@@ -5,7 +5,12 @@ import { OrganigramaService } from './organigrama.service.js';
 
 const uuid = z.string().uuid();
 const crearUnidadSchema = z.object({
-  codigo: z.string().trim().min(1).max(20).regex(/^[A-Za-z0-9._-]+$/),
+  codigo: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .regex(/^[A-Za-z0-9._]+$/, 'El código debe contener solo letras, números, punto o guion bajo (sin guiones).'),
   nombre: z.string().trim().min(1).max(160),
   padreId: uuid.nullable(),
 }).strict();

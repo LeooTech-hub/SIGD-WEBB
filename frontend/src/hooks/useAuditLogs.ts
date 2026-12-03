@@ -62,6 +62,7 @@ export function useAuditLogs() {
   const [seleccionado, setSeleccionado] = useState<RegistroAuditoria | null>(null);
   const [pagina, setPagina] = useState(0);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
   const filtrosServidor = {
     ...(busqueda.trim() ? { q: busqueda.trim() } : {}),
     ...(modulo !== "Todos" ? { esquema: modulo } : {}),
@@ -104,35 +105,40 @@ export function useAuditLogs() {
   const modulos = useMemo(() => Array.from(new Set([...(query.data?.modulos ?? []), ...(query.data?.registros ?? []).map((row) => row.modulo)])).sort(), [query.data]);
 
   async function exportarCsv() {
+    if (isExporting) return;
     setExportError(null);
+    setIsExporting(true);
     const cabecera = ["ID", "Fecha", "Usuario", "Rol", "Área", "Acción", "Módulo", "Registro", "Resultado", "IP", "X-Correlation-ID"];
     const todos: RegistroAuditoria[] = [];
+    const MAX_EXPORT_RECORDS = 5000;
     let total = Number.POSITIVE_INFINITY;
     try {
-      for (let offset = 0; offset < total; offset += 100) {
+      for (let offset = 0; offset < Math.min(total, MAX_EXPORT_RECORDS); offset += 100) {
         const { data } = await apiClient.get<{ total: number; registros: AuditDto[] }>("/api/v1/admin/auditoria/bitacora", { params: { ...filtrosServidor, limite: 100, offset } });
         const batch = (data.registros ?? []).map(mapearRegistro);
         todos.push(...batch);
         total = data.total ?? todos.length;
         if (batch.length === 0) break;
       }
+      const filas = todos.map((row) => [row.id, row.fecha, row.usuario, row.rol, row.area, row.accion, row.modulo, row.registro, row.resultado, row.ip, row.correlationId ?? ""]);
+      const escapar = (valor: string) => `"${valor.replaceAll('"', '""')}"`;
+      const blob = new Blob(["\uFEFF" + [cabecera, ...filas].map((fila) => fila.map(escapar).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+      const enlace = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      enlace.href = url;
+      enlace.download = "auditoria-sigd.csv";
+      enlace.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
       setExportError(cause instanceof Error ? cause.message : "No se pudo exportar la bitácora.");
-      return;
+    } finally {
+      setIsExporting(false);
     }
-    const filas = todos.map((row) => [row.id, row.fecha, row.usuario, row.rol, row.area, row.accion, row.modulo, row.registro, row.resultado, row.ip, row.correlationId ?? ""]);
-    const escapar = (valor: string) => `"${valor.replaceAll('"', '""')}"`;
-    const blob = new Blob(["\uFEFF" + [cabecera, ...filas].map((fila) => fila.map(escapar).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
-    const enlace = document.createElement("a");
-    enlace.href = URL.createObjectURL(blob);
-    enlace.download = "auditoria-sigd.csv";
-    enlace.click();
-    URL.revokeObjectURL(enlace.href);
   }
 
   return {
     filtrados, resumen, busqueda, setBusqueda, modulo, setModulo, operacion, setOperacion, resultado, setResultado, desde, setDesde, hasta, setHasta,
-    seleccionado, setSeleccionado, exportarCsv,
+    seleccionado, setSeleccionado, exportarCsv, isExporting,
     total: query.data?.total ?? 0, pagina, setPagina, pageSize: PAGE_SIZE,
     modulos, exportError,
     isLoading: query.isPending, isError: query.isError,

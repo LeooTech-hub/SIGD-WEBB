@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
-import { construirApp } from '../../../../src/app.js';
+import { construirApp } from '../../../../src/create-app.js';
 import { calcularHorarioCorte } from '../../../../src/domains/tramicore/horarioCorte.util.js';
 import { limpiarAmbiente, cerrarAmbiente } from '../../../helpers/app.helper.js';
 import { obtenerPool } from '../../../helpers/database.helper.js';

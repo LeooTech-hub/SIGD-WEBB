@@ -31,6 +31,14 @@ export interface ExecutiveSummaryMetrics {
   desksHealth: string;
 }
 
+interface TendenciaCruda {
+  mes?: number | string;
+  radicados?: number;
+  atendidos?: number;
+  observados?: number;
+  [key: string]: unknown;
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
 }
@@ -195,58 +203,97 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
   const query = useQuery({
     queryKey: ["dashboard-ejecutivo", usuarioId, params],
     queryFn: async () => {
-      const first=params.fechaInicio.slice(0,7),last=params.fechaFin.slice(0,7);
-      const periods:string[]=[];
-      const cursor=new Date(first+'-01T00:00:00Z');
-      while(cursor.toISOString().slice(0,7)<=last && periods.length<120){
-        periods.push(cursor.toISOString().slice(0,7));cursor.setUTCMonth(cursor.getUTCMonth()+1);
+      const first = params.fechaInicio.slice(0, 7);
+      const last = params.fechaFin.slice(0, 7);
+      const anio = params.anio ?? Number(first.slice(0, 4));
+      const temporalParam = first === last
+        ? { periodo: first }
+        : first === `${anio}-01` && last === `${anio}-12`
+          ? { anio }
+          : { desde: first, hasta: last };
+
+      const startYear = Number(first.slice(0, 4));
+      const endYear = Number(last.slice(0, 4));
+      const trendYears: number[] = [];
+      for (let y = startYear; y <= endYear && trendYears.length < 10; y += 1) {
+        trendYears.push(y);
       }
+      if (trendYears.length === 0) trendYears.push(anio);
+
       const unidadParam = params.unidadOrganicaId ? { unidadOrganicaId: params.unidadOrganicaId } : {};
-      const [summaries,trend,bottlenecks]=await Promise.all([
-        Promise.all(periods.map(periodo=>apiClient.get('/api/v1/reportes/dashboard/resumen',{params:{periodo,...unidadParam}}))),
-        apiClient.get('/api/v1/reportes/dashboard/tendencias',{params:{anio:params.anio??Number(first.slice(0,4)),...unidadParam}}),
-        Promise.all(periods.map(periodo=>apiClient.get('/api/v1/reportes/dashboard/cuellos-botella',{params:{periodo,diasLimite:params.diasLimite??5,...unidadParam}}))),
+      const [summaryRes, trendResponses, bottleneckRes] = await Promise.all([
+        apiClient.get("/api/v1/reportes/dashboard/resumen", { params: { ...temporalParam, ...unidadParam } }),
+        Promise.all(
+          trendYears.map((y) =>
+            apiClient
+              .get("/api/v1/reportes/dashboard/tendencias", { params: { anio: y, ...unidadParam } })
+              .then((res) => ({ anio: y, data: Array.isArray(res.data) ? (res.data as TendenciaCruda[]) : [] })),
+          ),
+        ),
+        apiClient.get("/api/v1/reportes/dashboard/cuellos-botella", {
+          params: { ...temporalParam, diasLimite: params.diasLimite ?? 5, ...unidadParam },
+        }),
       ]);
-      const counts:Record<string,number>={};
-      for(const result of summaries)for(const [key,value] of Object.entries(getMgdCounters(asRecord(result.data).contadores)))counts[key]=(counts[key]??0)+value;
-      const ratio=(n:number,d:number)=>d?Math.round(n/d*10000)/100:0;
-      const areas=new Map<string,Record<string,unknown>>();
-      for(const response of bottlenecks)for(const raw of response.data as Record<string,unknown>[]){
-        const id=String(raw.areaId),old=areas.get(id),n=asNumber(raw.expedientes),prior=asNumber(old?.expedientes);
-        const stalled=asNumber(raw.expedientesEstancados)+asNumber(old?.expedientesEstancados);
-        areas.set(id,{...raw,expedientes:n+prior,expedientesEstancados:stalled,
-          diasRetencion:Math.round(((asNumber(raw.diasRetencion)*n+asNumber(old?.diasRetencion)*prior)/(n+prior||1))*100)/100,
-          riesgo:ratio(stalled,n+prior)>=50?'alto':ratio(stalled,n+prior)>=20?'medio':'bajo'});
+
+      const counts = getMgdCounters(asRecord(summaryRes.data).contadores);
+      const ratio = (n: number, d: number) => (d ? Math.round((n / d) * 10000) / 100 : 0);
+      const areas = new Map<string, Record<string, unknown>>();
+      const bottleneckRows = Array.isArray(bottleneckRes.data) ? (bottleneckRes.data as Record<string, unknown>[]) : [];
+      for (const raw of bottleneckRows) {
+        const id = String(raw.areaId);
+        const old = areas.get(id);
+        const n = asNumber(raw.expedientes);
+        const prior = asNumber(old?.expedientes);
+        const stalled = asNumber(raw.expedientesEstancados) + asNumber(old?.expedientesEstancados);
+        areas.set(id, {
+          ...raw,
+          expedientes: n + prior,
+          expedientesEstancados: stalled,
+          diasRetencion: Math.round(((asNumber(raw.diasRetencion) * n + asNumber(old?.diasRetencion) * prior) / (n + prior || 1)) * 100) / 100,
+          riesgo: ratio(stalled, n + prior) >= 50 ? "alto" : ratio(stalled, n + prior) >= 20 ? "medio" : "bajo",
+        });
       }
-      const stateCounts=[['Pendientes',Math.max(0,(counts.nRadicados??0)-(counts.nEnTramite??0)-(counts.nAtendidos??0)-(counts.nArchivados??0))],
-        ['En tramite',counts.nEnTramite??0],['Atendidos',counts.nAtendidos??0],['Archivados',counts.nArchivados??0]] as const;
+      const stateCounts = [
+        ["Pendientes", Math.max(0, (counts.nRadicados ?? 0) - (counts.nEnTramite ?? 0) - (counts.nAtendidos ?? 0) - (counts.nArchivados ?? 0))],
+        ["En tramite", counts.nEnTramite ?? 0],
+        ["Atendidos", counts.nAtendidos ?? 0],
+        ["Archivados", counts.nArchivados ?? 0],
+      ] as const;
       const tro = counts.nResueltos > 0
         ? ratio(counts.nResueltosDentroPlazo ?? 0, counts.nResueltos)
         : 100;
-      const anioSerie = params.anio ?? Number(first.slice(0, 4));
-      const serieAnual = Array.isArray(trend.data) ? (trend.data as Record<string, unknown>[]) : [];
-      const tendenciaFiltrada = serieAnual
-        .filter((p) => {
-          const month = `${anioSerie}-${String(p.mes).padStart(2, "0")}`;
-          return month >= first && month <= last;
-        })
-        .map((p) => ({ ...p, fechaLabel: String(p.mes).padStart(2, "0"), resueltos: p.atendidos }));
+
+      const serieCompleta = trendResponses.flatMap(({ anio: y, data }) =>
+        data.map((p) => ({
+          ...p,
+          anioPunto: y,
+          periodKey: `${y}-${String(p.mes).padStart(2, "0")}`,
+        })),
+      );
+      const multiAnio = trendYears.length > 1;
+      const tendenciaFiltrada = serieCompleta
+        .filter((p) => p.periodKey >= first && p.periodKey <= last)
+        .map((p) => ({
+          ...p,
+          fechaLabel: multiAnio ? p.periodKey : String(p.mes).padStart(2, "0"),
+          resueltos: p.atendidos,
+        }));
+
       // Crecimiento real respecto al mes anterior basado en la serie mensual de radicados.
       let deltaMensual = 0;
-      const mesFinal = Number(last.slice(5, 7));
-      const puntoActual = serieAnual.find((p) => Number(p.mes) === mesFinal);
-      const puntoAnterior = serieAnual.find((p) => Number(p.mes) === mesFinal - 1);
+      const puntoActual = serieCompleta.find((p) => p.periodKey === last);
+      const lastDate = new Date(`${last}-01T00:00:00Z`);
+      lastDate.setUTCMonth(lastDate.getUTCMonth() - 1);
+      const prevKey = lastDate.toISOString().slice(0, 7);
+      const puntoAnterior = serieCompleta.find((p) => p.periodKey === prevKey);
       if (params.periodo === "mensual" && puntoActual && puntoAnterior) {
         const curr = asNumber(puntoActual.radicados);
         const prev = asNumber(puntoAnterior.radicados);
         deltaMensual = prev > 0 ? Math.round(((curr - prev) / prev) * 1000) / 10 : curr > 0 ? 100 : 0;
       } else {
-        const conActividad = serieAnual
-          .filter((p) => {
-            const m = `${anioSerie}-${String(p.mes).padStart(2, "0")}`;
-            return m >= first && m <= last;
-          })
-          .sort((a, b) => Number(a.mes) - Number(b.mes));
+        const conActividad = serieCompleta
+          .filter((p) => p.periodKey >= first && p.periodKey <= last)
+          .sort((a, b) => a.periodKey.localeCompare(b.periodKey));
         const ultimoConDatosIdx = [...conActividad].reverse().findIndex((p) => asNumber(p.radicados) > 0);
         if (ultimoConDatosIdx >= 0) {
           const idxReal = conActividad.length - 1 - ultimoConDatosIdx;
@@ -255,24 +302,33 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
           deltaMensual = anterior > 0 ? Math.round(((actual - anterior) / anterior) * 1000) / 10 : actual > 0 ? 100 : 0;
         }
       }
-      return normalizeDashboard({contadores:counts,
-        vtep:{valor:ratio((counts.nAtendidos??0)+(counts.nArchivados??0),counts.nRadicados??0)},
-        tprHorasHabiles:{valor:counts.nResueltos?Math.round((counts.horasHabilesSuma/counts.nResueltos)*100)/100:0},
-        tro:{valor:tro},
-        teo:{valor:ratio(counts.nObservados??0,counts.nRadicados??0)},
-        tendencia:tendenciaFiltrada,
-        cuellosBotella:Array.from(areas.values()),
-        estados:stateCounts.map(([estado,n])=>({estado,porcentaje:ratio(n,counts.nRadicados??0)})),
-        conformidadGlobal:ratio(counts.nResueltosDentroPlazo??0,counts.nResueltos??0),
+      return normalizeDashboard({
+        contadores: counts,
+        vtep: { valor: ratio((counts.nAtendidos ?? 0) + (counts.nArchivados ?? 0), counts.nRadicados ?? 0) },
+        tprHorasHabiles: { valor: counts.nResueltos ? Math.round((counts.horasHabilesSuma / counts.nResueltos) * 100) / 100 : 0 },
+        tro: { valor: tro },
+        teo: { valor: ratio(counts.nObservados ?? 0, counts.nRadicados ?? 0) },
+        tendencia: tendenciaFiltrada,
+        cuellosBotella: Array.from(areas.values()),
+        estados: stateCounts.map(([estado, n]) => ({ estado, porcentaje: ratio(n, counts.nRadicados ?? 0) })),
+        conformidadGlobal: ratio(counts.nResueltosDentroPlazo ?? 0, counts.nResueltos ?? 0),
         deltaMensual,
-        saludMesasPartes:(counts.nRadicados??0)>0 || areas.size?'Operativa · Con actividad registrada':'Sin actividad registrada',
+        saludMesasPartes: (counts.nRadicados ?? 0) > 0 || areas.size ? "Operativa · Con actividad registrada" : "Sin actividad registrada",
       });
     },
     staleTime: 60_000,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
     retry: 1,
     refetchOnWindowFocus: false,
   });
+
+  const refetchAll = async () => {
+    const tasks: Promise<unknown>[] = [query.refetch()];
+    if (unitsQuery.isError || (unitsQuery.data?.length ?? 0) === 0) {
+      tasks.push(unitsQuery.refetch());
+    }
+    return Promise.all(tasks);
+  };
 
   return {
     summary: query.data?.summary ?? { metrics: [] },
@@ -285,6 +341,6 @@ export function useDashboardMetrics(params: DashboardMetricsQuery) {
     isFetching: query.isFetching,
     isError: query.isError,
     errorMessage: query.error instanceof Error ? query.error.message : undefined,
-    refetch: query.refetch,
+    refetch: refetchAll,
   };
 }

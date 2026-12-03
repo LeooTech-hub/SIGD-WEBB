@@ -3,6 +3,8 @@ import { useState } from "react";
 import AdminPageHeader from "../../components/administracion/AdminPageHeader";
 import UserEditModal from "../../components/administracion/UserEditModal";
 import UserCreateModal from "../../components/administracion/UserCreateModal";
+import { PERMISOS, tienePermiso } from "../../auth/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { useUsuariosAdmin } from "../../hooks/useUsuariosAdmin";
 import type { ApiHttpError } from "../../types/api";
 import type { EstadoUsuario } from "../../types/usuarioAdmin";
@@ -18,10 +20,15 @@ export default function UsuariosPage() {
   const [errorServidor, setErrorServidor] = useState("");
   const [creando, setCreando] = useState(false);
   const [creandoTesoreria, setCreandoTesoreria] = useState(false);
+  const usuarioAutenticado = useAuthStore((state) => state.usuario);
+  const puedeGestionar = !usuarioAutenticado || tienePermiso(usuarioAutenticado.permisos, PERMISOS.USUARIOS_GESTIONAR);
 
   const {
     usuarios,
     totalUsuarios,
+    pagina,
+    setPagina,
+    totalPaginas,
     busqueda,
     setBusqueda,
     areaId,
@@ -65,9 +72,10 @@ export default function UsuariosPage() {
     try {
       await conmutarEstado(id);
       setMensaje("El estado operativo fue actualizado.");
-    } catch {
+    } catch (causa) {
       setMensaje("");
-      setErrorServidor("No se pudo conmutar el estado del usuario.");
+      const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
+      setErrorServidor(detalle || "No se pudo conmutar el estado del usuario.");
     }
   }
 
@@ -76,9 +84,10 @@ export default function UsuariosPage() {
     try {
       await cambiarEstado(id, estadoActual === "Bloqueado" ? "Activo" : "Bloqueado");
       setMensaje(estadoActual === "Bloqueado" ? "La cuenta fue desbloqueada." : "La cuenta fue bloqueada y sus sesiones fueron revocadas.");
-    } catch {
+    } catch (causa) {
       setMensaje("");
-      setErrorServidor("No se pudo cambiar el bloqueo de la cuenta.");
+      const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
+      setErrorServidor(detalle || "No se pudo cambiar el bloqueo de la cuenta.");
     }
   }
 
@@ -95,8 +104,12 @@ export default function UsuariosPage() {
             Directorio institucional de {totalUsuarios} cuentas registradas.
             Búsqueda en tiempo real y filtro por estado operativo.
           </p>
-          <button type="button" onClick={() => setCreando(true)} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Registrar usuario</button>
-          <button type="button" onClick={() => setCreandoTesoreria(true)} className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Registrar usuario Tesorería</button>
+          {puedeGestionar && (
+            <>
+              <button type="button" onClick={() => setCreando(true)} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Registrar usuario</button>
+              <button type="button" onClick={() => setCreandoTesoreria(true)} className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Registrar usuario Tesorería</button>
+            </>
+          )}
           {isFetching && !isLoading && (
             <span
               role="status"
@@ -299,38 +312,65 @@ export default function UsuariosPage() {
                         {usuario.ultimoAcceso}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMensaje("");
-                              setErrorServidor("");
-                              setUsuarioEditando({ ...usuario });
-                            }}
-                            className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                          >
-                            Administrar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void alternarEstado(usuario.id)}
-                            disabled={guardarPendiente}
-                            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
-                            title="Conmutar estado (Activo ↔ Inactivo)"
-                          >
-                            Conmutar estado
-                          </button>
-                          <button type="button" onClick={() => void alternarBloqueo(usuario.id, usuario.estado)} disabled={guardarPendiente}
-                            className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-60">
-                            {usuario.estado === "Bloqueado" ? "Desbloquear" : "Bloquear"}
-                          </button>
-                        </div>
+                        {puedeGestionar ? (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMensaje("");
+                                setErrorServidor("");
+                                setUsuarioEditando({ ...usuario });
+                              }}
+                              className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                            >
+                              Administrar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void alternarEstado(usuario.id)}
+                              disabled={guardarPendiente}
+                              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+                              title="Conmutar estado (Activo ↔ Inactivo)"
+                            >
+                              Conmutar estado
+                            </button>
+                            <button type="button" onClick={() => void alternarBloqueo(usuario.id, usuario.estado)} disabled={guardarPendiente}
+                              className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-60">
+                              {usuario.estado === "Bloqueado" ? "Desbloquear" : "Bloquear"}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">Solo lectura</span>
+                        )}
                       </td>
                     </tr>
                   ))}
               </tbody>
             </table>
           </div>
+          {totalPaginas > 1 && (
+            <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4 text-sm">
+              <span>{totalUsuarios} cuentas · Página {pagina} de {totalPaginas}</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={pagina <= 1 || isLoading}
+                  onClick={() => setPagina((p) => Math.max(1, p - 1))}
+                  className="rounded border border-slate-300 px-3 py-1 disabled:opacity-50"
+                >
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={pagina >= totalPaginas || isLoading}
+                  onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
+                  className="rounded border border-slate-300 px-3 py-1 disabled:opacity-50"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       </section>
 

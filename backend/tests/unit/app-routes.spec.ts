@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { construirApp } from '../../src/app.js';
+import { construirApp } from '../../src/create-app.js';
 import { firmarTokenAcceso } from '../../src/core/auth/jwt.service.js';
 
 describe('App Routing & Health Verification', () => {
@@ -35,6 +35,23 @@ describe('App Routing & Health Verification', () => {
     const res = await request(app).get('/ready');
     expect(res.status).toBe(200);
     expect(res.body.estado).toBe('READY');
+  });
+
+  it('permite preflight CORS desde el frontend de producción', async () => {
+    const origenes = process.env.CORS_ORIGIN;
+    delete process.env.CORS_ORIGIN;
+    try {
+      const res = await request(app)
+        .options('/api/v1/auth/login')
+        .set('Origin', 'https://sigd-web-fronted.vercel.app')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type,x-correlation-id');
+      expect(res.status).toBe(204);
+      expect(res.headers['access-control-allow-origin']).toBe('https://sigd-web-fronted.vercel.app');
+    } finally {
+      if (origenes === undefined) delete process.env.CORS_ORIGIN;
+      else process.env.CORS_ORIGIN = origenes;
+    }
   });
 
   it('POST /api/v1/auth/login responde con error de validacion estructurado si falta body', async () => {

@@ -122,9 +122,18 @@ export async function sondearDependencias(
     ejecutarSonda('Redis 7', Boolean(env.REDIS_URL), () => sondearRedis(env.REDIS_URL as string)),
   ]);
 
+  const almacenamientoDocumental: ResultadoSonda = env.S3_ENDPOINT
+    ? minio
+    : {
+        estado: 'ok',
+        detalle: 'Almacenamiento documental en PostgreSQL (modo serverless chunked)',
+        latencia_ms: postgres.latencia_ms,
+      };
+
   const dependencias: Record<string, ResultadoSonda> = {
     postgres,
     minio_s3: minio,
+    almacenamiento_documental: almacenamientoDocumental,
     redis,
   };
 

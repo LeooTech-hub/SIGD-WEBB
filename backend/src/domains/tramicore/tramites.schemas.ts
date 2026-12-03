@@ -34,19 +34,19 @@ const hashSha256 = z
 const nombreArchivo = z
   .string()
   .trim()
-  .min(3)
+  .min(5)
   .max(255)
   .refine(
-    (valor) => !/[\\/]/.test(valor),
-    'El nombre del archivo no puede contener rutas.',
+    (valor) => !/[\\/\x00-\x1f]/.test(valor),
+    'El nombre del archivo contiene caracteres no permitidos o rutas.',
   )
   .refine(
     (valor) => !valor.includes('..'),
     'El nombre del archivo no puede contener "..".',
   )
   .refine(
-    (valor) => /\.[A-Za-z0-9]{1,10}$/.test(valor),
-    'El archivo debe tener extension.',
+    (valor) => /\.pdf$/i.test(valor),
+    'El documento debe tener extensión .pdf.',
   );
 
 /**

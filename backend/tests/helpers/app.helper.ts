@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { construirApp } from '../../src/app.js';
+import { construirApp } from '../../src/create-app.js';
 import { obtenerPool, cerrarPool, prepararBaseE2e } from './database.helper.js';
 
 type Agente = ReturnType<typeof request.agent>;

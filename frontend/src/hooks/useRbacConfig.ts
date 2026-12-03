@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiClient } from "../api/client";
 import { useAuthStore } from "../stores/authStore";
+import type { ApiHttpError } from "../types/api";
 
 import type {
   ClavePermiso,
@@ -567,6 +568,7 @@ export function useRbacConfig() {
     useState<MatrizPermisos>(permisosIniciales);
   const [mensaje, setMensaje] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [isError, setIsError] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [codigosPorRol, setCodigosPorRol] = useState<Record<string, string[]>>({});
@@ -704,6 +706,7 @@ export function useRbacConfig() {
       (codigo) => !codigosRepresentados.has(codigo),
     );
     const permisosGuardar = [...new Set([...codigosNoRepresentados, ...codigos])];
+    setIsSaving(true);
     try {
       await apiClient.put(`/api/v1/admin/roles/${payload.roleId}/permisos`, {
         permisos: permisosGuardar,
@@ -717,7 +720,7 @@ export function useRbacConfig() {
       }));
       setIsError(false);
       setMensaje(`Matriz guardada en PostgreSQL para ${rolActual.nombre}.`);
-    } catch {
+    } catch (causa) {
       const restaurar = permisosPersistidos[payload.roleId];
       if (restaurar)
         setPermisos((actual) => ({
@@ -725,7 +728,14 @@ export function useRbacConfig() {
           [payload.roleId]: restaurar.map((fila) => ({ ...fila })),
         }));
       setIsError(true);
-      setMensaje(`No fue posible guardar la matriz de ${rolActual.nombre}.`);
+      const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
+      setMensaje(
+        detalle
+          ? `No fue posible guardar la matriz de ${rolActual.nombre}: ${detalle}`
+          : `No fue posible guardar la matriz de ${rolActual.nombre}.`,
+      );
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -735,6 +745,7 @@ export function useRbacConfig() {
       setMensaje("Solo SUPER_ADMIN puede crear roles.");
       return false;
     }
+    setIsSaving(true);
     try {
       const codigo = datos.codigo.trim().toUpperCase();
       await apiClient.post("/api/v1/admin/roles", {
@@ -748,10 +759,13 @@ export function useRbacConfig() {
       setIsError(false);
       setMensaje(`Rol ${codigo} creado correctamente.`);
       return true;
-    } catch (error) {
+    } catch (causa) {
       setIsError(true);
-      setMensaje(error instanceof Error ? error.message : "No fue posible crear el rol.");
+      const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
+      setMensaje(detalle || "No fue posible crear el rol.");
       return false;
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -761,6 +775,7 @@ export function useRbacConfig() {
       setMensaje("Solo SUPER_ADMIN puede editar roles.");
       return false;
     }
+    setIsSaving(true);
     try {
       await apiClient.put(`/api/v1/admin/roles/${codigo}`, {
         nombre: datos.nombre.trim(),
@@ -770,10 +785,13 @@ export function useRbacConfig() {
       setIsError(false);
       setMensaje(`Rol ${datos.nombre.trim()} actualizado correctamente.`);
       return true;
-    } catch (error) {
+    } catch (causa) {
       setIsError(true);
-      setMensaje(error instanceof Error ? error.message : "No fue posible actualizar el rol.");
+      const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
+      setMensaje(detalle || "No fue posible actualizar el rol.");
       return false;
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -783,16 +801,20 @@ export function useRbacConfig() {
       setMensaje("Solo SUPER_ADMIN puede cambiar la vigencia de roles.");
       return false;
     }
+    setIsSaving(true);
     try {
       await apiClient.patch(`/api/v1/admin/roles/${codigo}/vigencia`, { vigente });
       await recargar();
       setIsError(false);
       setMensaje(`Rol ${codigo} ${vigente ? "activado" : "desactivado"} correctamente.`);
       return true;
-    } catch (error) {
+    } catch (causa) {
       setIsError(true);
-      setMensaje(error instanceof Error ? error.message : "No fue posible cambiar el estado del rol.");
+      const detalle = (causa as ApiHttpError)?.problemDetails?.detail || (causa instanceof Error ? causa.message : "");
+      setMensaje(detalle || "No fue posible cambiar el estado del rol.");
       return false;
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -810,6 +832,7 @@ export function useRbacConfig() {
     mensaje,
     setMensaje,
     isLoading,
+    isSaving,
     isError,
     isLoaded,
     canEdit: esSuperAdmin(rolUsuario),

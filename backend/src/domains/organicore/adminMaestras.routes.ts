@@ -22,10 +22,12 @@ import { Router } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { autorizarPermisos, PERMISOS_RBAC } from '../../core/auth/auth.guard.js';
+import { UnauthorizedError } from '../../shared/domain/errors/index.js';
 import { crearAdminConfiguracionService } from './adminConfiguracion.service.js';
-import { CalendarioService } from './calendario.service.js';
+import { CalendarioService, esquemaFecha } from './calendario.service.js';
 import { TablasMaestrasService } from './tablasMaestras.service.js';
 import {
+  actualizarFeriadoCalendario,
   actualizarItemTablaMaestra,
   cambiarVigenciaCalendario,
   cambiarVigenciaTablaMaestra,
@@ -36,11 +38,19 @@ import {
   type DependenciasController,
 } from './adminMaestras.controller.js';
 
-export function crearRouterAdminMaestras(pool: Pool): Router {
+export interface OpcionesRouterAdminMaestras {
+  tablasMaestras?: TablasMaestrasService;
+  calendario?: CalendarioService;
+}
+
+export function crearRouterAdminMaestras(
+  pool: Pool,
+  opciones: OpcionesRouterAdminMaestras = {},
+): Router {
   const router = Router();
   const deps: DependenciasController = {
-    calendario: new CalendarioService(pool),
-    tablasMaestras: new TablasMaestrasService(pool),
+    calendario: opciones.calendario ?? new CalendarioService(pool),
+    tablasMaestras: opciones.tablasMaestras ?? new TablasMaestrasService(pool),
   };
   const configuracion = crearAdminConfiguracionService(pool);
   const jornadaSchema = z.object({
@@ -87,7 +97,7 @@ export function crearRouterAdminMaestras(pool: Pool): Router {
   router.put('/calendario-laboral/configuracion', autorizarPermisos(pool, PERMISOS_RBAC.CALENDARIO_GESTIONAR), async (req, res) => {
     const entrada = jornadaSchema.parse(req.body);
     const usuarioId = req.cuentaActual?.idUsuario;
-    if (!usuarioId) throw new Error('La identidad autenticada es requerida.');
+    if (!usuarioId) throw new UnauthorizedError({ detail: 'La identidad autenticada es requerida.' });
     res.json(await configuracion.guardarJornada(entrada, usuarioId));
   });
   router.get(
@@ -95,7 +105,7 @@ export function crearRouterAdminMaestras(pool: Pool): Router {
     autorizarPermisos(pool, PERMISOS_RBAC.CALENDARIO_LEER),
     async (req, res) => {
       const consulta = z.object({
-        desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        desde: esquemaFecha,
         diasHabiles: z.coerce.number().int().min(1).max(365).default(30),
       }).strict().parse(req.query);
       res.json(await deps.calendario.calcularPlazo(consulta.desde, consulta.diasHabiles));
@@ -105,6 +115,11 @@ export function crearRouterAdminMaestras(pool: Pool): Router {
     '/calendario-laboral/feriado-excepcional',
     autorizarPermisos(pool, PERMISOS_RBAC.CALENDARIO_GESTIONAR),
     registrarFeriadoExcepcional(deps),
+  );
+  router.put(
+    '/calendario-laboral/:id',
+    autorizarPermisos(pool, PERMISOS_RBAC.CALENDARIO_GESTIONAR),
+    actualizarFeriadoCalendario(deps),
   );
   router.patch(
     '/calendario-laboral/:id/vigencia',

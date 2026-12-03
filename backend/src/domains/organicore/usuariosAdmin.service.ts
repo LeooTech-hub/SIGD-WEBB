@@ -1,7 +1,7 @@
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
 
 import { registrarMutacion } from '../../audit/bitacora-auditoria.repository.js';
-import { AppError, ConflictError, NotFoundError } from '../../shared/domain/errors/index.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/domain/errors/index.js';
 import { Argon2Service } from '../identicore/argon2.service.js';
 import type { ActualizarUsuarioAdminDTO, CrearUsuarioAdminDTO, ListarUsuariosQuery } from './dto/usuarioAdmin.dto.js';
 
@@ -25,6 +25,10 @@ export interface UsuarioDirectorio extends QueryResultRow {
 export interface ResultadoUsuariosPaginado {
   datos: UsuarioDirectorio[];
   paginacion: { pagina: number; limite: number; total: number; totalPaginas: number };
+}
+export interface ActorAdminUsuarios {
+  idUsuario?: string;
+  esSuperAdmin?: boolean;
 }
 type Consultable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
@@ -79,6 +83,78 @@ async function validarRoles(cliente: PoolClient, rolIds: string[]): Promise<void
   );
   if (resultado.rows.length !== unicos.length) {
     throw new AppError({ status: 422, code: 'ROL_INVALIDO', message: 'Uno o más roles no existen o están inactivos.' });
+  }
+}
+
+async function incluyeRolSuperAdmin(cliente: PoolClient, rolIds: string[]): Promise<boolean> {
+  if (!rolIds.length) return false;
+  const { rows } = await cliente.query<{ codigo: string }>(
+    `SELECT codigo FROM sigd_org.rol_sistema WHERE rol_id = ANY($1::uuid[]) AND codigo = 'ADMINISTRADOR'`,
+    [rolIds],
+  );
+  return rows.length > 0;
+}
+
+async function usuarioEsSuperAdminActivo(cliente: PoolClient, usuarioId: string): Promise<boolean> {
+  const { rows } = await cliente.query<{ rol_id: string }>(
+    `SELECT ur.rol_id
+       FROM sigd_org.usuario_rol ur
+       JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
+      WHERE ur.id_usuario = $1
+        AND r.codigo = 'ADMINISTRADOR'
+        AND ur.vigente_desde <= now()
+        AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())
+      LIMIT 1`,
+    [usuarioId],
+  );
+  return rows.length > 0;
+}
+
+async function asegurarOtroSuperAdminActivo(cliente: PoolClient, usuarioId: string): Promise<void> {
+  const { rows } = await cliente.query<{ otros: number }>(
+    `SELECT COUNT(DISTINCT ur.id_usuario)::int AS otros
+       FROM sigd_org.usuario_rol ur
+       JOIN sigd_org.rol_sistema r ON r.rol_id = ur.rol_id
+       JOIN sigd_auth.cuenta_usuario cu ON cu.id_usuario = ur.id_usuario
+      WHERE r.codigo = 'ADMINISTRADOR'
+        AND r.vigente = TRUE
+        AND ur.id_usuario <> $1
+        AND cu.activo = TRUE
+        AND (cu.bloqueado_hasta IS NULL OR cu.bloqueado_hasta <= now())
+        AND ur.vigente_desde <= now()
+        AND (ur.vigente_hasta IS NULL OR ur.vigente_hasta > now())`,
+    [usuarioId],
+  );
+  if ((rows[0]?.otros ?? 0) < 1) {
+    throw new ConflictError({
+      code: 'ULTIMO_SUPERADMIN_PROTEGIDO',
+      message: 'Debe permanecer al menos un Superadministrador activo en el sistema.',
+    });
+  }
+}
+
+async function validarAreaYCargoVigentes(
+  cliente: PoolClient,
+  areaId?: string,
+  cargoId?: string,
+): Promise<void> {
+  if (areaId) {
+    const { rows } = await cliente.query<{ vigente: boolean }>(
+      'SELECT vigente FROM sigd_org.area WHERE area_id = $1',
+      [areaId],
+    );
+    if (rows[0]?.vigente === false) {
+      throw new AppError({ status: 422, code: 'REFERENCIA_INACTIVA', message: 'El área seleccionada está inactiva.' });
+    }
+  }
+  if (cargoId) {
+    const { rows } = await cliente.query<{ vigente: boolean }>(
+      'SELECT vigente FROM sigd_org.cargo WHERE cargo_id = $1',
+      [cargoId],
+    );
+    if (rows[0]?.vigente === false) {
+      throw new AppError({ status: 422, code: 'REFERENCIA_INACTIVA', message: 'El cargo seleccionado está inactivo.' });
+    }
   }
 }
 
@@ -138,7 +214,10 @@ export function crearUsuariosAdminService(pool: Pool) {
     return { datos: datos.rows, paginacion: { pagina: filtros.pagina, limite: filtros.limite, total, totalPaginas: total ? Math.ceil(total / filtros.limite) : 0 } };
   }
 
-  async function crearUsuario(datos: CrearUsuarioAdminDTO): Promise<UsuarioDirectorio> {
+  async function crearUsuario(
+    datos: CrearUsuarioAdminDTO,
+    actor: ActorAdminUsuarios = { esSuperAdmin: true },
+  ): Promise<UsuarioDirectorio> {
     const cliente = await pool.connect();
     try {
       const correoNormalizado = datos.correo.trim().toLowerCase();
@@ -149,7 +228,11 @@ export function crearUsuariosAdminService(pool: Pool) {
       const rolesSolicitados = [...new Set([...(datos.rolIds ?? []), ...(datos.rolId ? [datos.rolId] : [])])];
       if (rolesSolicitados.length > 0) {
         await validarRoles(cliente, rolesSolicitados);
+        if (!actor.esSuperAdmin && await incluyeRolSuperAdmin(cliente, rolesSolicitados)) {
+          throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede asignar el rol de Superadministrador.' });
+        }
       }
+      await validarAreaYCargoVigentes(cliente, datos.areaId, datos.cargoId);
       const rolesAsignar = rolesSolicitados.length > 0
         ? rolesSolicitados
         : [await resolverRolPorDefectoNoPrivilegiado(cliente)];
@@ -215,7 +298,11 @@ export function crearUsuariosAdminService(pool: Pool) {
     } finally { cliente.release(); }
   }
 
-  async function actualizarUsuario(usuarioId: string, datos: ActualizarUsuarioAdminDTO): Promise<UsuarioDirectorio> {
+  async function actualizarUsuario(
+    usuarioId: string,
+    datos: ActualizarUsuarioAdminDTO,
+    actor: ActorAdminUsuarios = { esSuperAdmin: true },
+  ): Promise<UsuarioDirectorio> {
     const cliente = await pool.connect();
     try {
       await cliente.query('BEGIN');
@@ -230,6 +317,25 @@ export function crearUsuariosAdminService(pool: Pool) {
       );
       const cuenta = existente.rows[0];
       if (!cuenta) throw new NotFoundError({ message: 'El usuario indicado no existe.' });
+      const rolesAgregar = [...new Set([...(datos.rolesAgregar ?? []), ...(datos.rolId ? [datos.rolId] : [])])];
+      const rolesQuitar = [...new Set(datos.rolesQuitar ?? [])];
+      const objetivoEsSuperAdmin = await usuarioEsSuperAdminActivo(cliente, usuarioId);
+      if (!actor.esSuperAdmin) {
+        if (objetivoEsSuperAdmin) {
+          throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede modificar la cuenta de un Superadministrador.' });
+        }
+        if (await incluyeRolSuperAdmin(cliente, [...rolesAgregar, ...rolesQuitar])) {
+          throw new ForbiddenError({ message: 'Solo SUPER_ADMIN puede asignar o retirar el rol de Superadministrador.' });
+        }
+      }
+      if (objetivoEsSuperAdmin && (
+        datos.estado === 'INACTIVO' ||
+        datos.estado === 'BLOQUEADO' ||
+        (rolesQuitar.length > 0 && await incluyeRolSuperAdmin(cliente, rolesQuitar))
+      )) {
+        await asegurarOtroSuperAdminActivo(cliente, usuarioId);
+      }
+      await validarAreaYCargoVigentes(cliente, datos.areaId, datos.cargoId);
       const correoNormalizado = datos.correo?.trim().toLowerCase() ?? null;
       if (datos.correo !== undefined || datos.estado !== undefined) {
         await cliente.query(
@@ -273,9 +379,12 @@ export function crearUsuariosAdminService(pool: Pool) {
                  actualizado_en = now()`,
           [usuarioId, areaId, cargoId, datos.telefono ?? null],
         );
+      } else if (datos.telefono !== undefined) {
+        await cliente.query(
+          `UPDATE sigd_auth.perfil_usuario SET telefono = $2, actualizado_en = now() WHERE id_usuario = $1`,
+          [usuarioId, datos.telefono],
+        );
       }
-      const rolesAgregar = [...new Set([...(datos.rolesAgregar ?? []), ...(datos.rolId ? [datos.rolId] : [])])];
-      const rolesQuitar = [...new Set(datos.rolesQuitar ?? [])];
       await validarRoles(cliente, rolesAgregar);
       if (rolesQuitar.length) {
         await cliente.query(`UPDATE sigd_org.usuario_rol SET vigente_hasta = now() WHERE id_usuario = $1 AND rol_id = ANY($2::uuid[]) AND vigente_desde <= now() AND (vigente_hasta IS NULL OR vigente_hasta > now())`, [usuarioId, rolesQuitar]);

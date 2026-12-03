@@ -1,13 +1,31 @@
 import { useState } from "react";
 
 import AdminPageHeader from "../../components/administracion/AdminPageHeader";
+import { PERMISOS, tienePermiso } from "../../auth/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import {
   HORA_CORTE_LPAG,
   useCalendarioLaboral,
   type TipoFeriado,
 } from "../../hooks/useCalendarioLaboral";
 
+function fechaHoyEnLima(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Lima",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 export default function CalendarioLaboralPage() {
+  const usuario = useAuthStore((state) => state.usuario);
+  const puedeGestionar = !usuario || tienePermiso(usuario.permisos, PERMISOS.CALENDARIO_GESTIONAR);
+
   const {
     anio,
     setAnio,
@@ -23,6 +41,9 @@ export default function CalendarioLaboralPage() {
     feriados,
     agregarFeriado,
     quitarFeriado,
+    iniciarEdicionFeriado,
+    cancelarEdicionFeriado,
+    feriadoEditandoId,
     fechaNueva,
     setFechaNueva,
     nombreNuevo,
@@ -42,7 +63,7 @@ export default function CalendarioLaboralPage() {
     recargar,
   } = useCalendarioLaboral();
 
-  const [fechaConsulta, setFechaConsulta] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fechaConsulta, setFechaConsulta] = useState(fechaHoyEnLima);
   const [diasPlazo, setDiasPlazo] = useState(30);
   const aniosSelector = Array.from({ length: 5 }, (_, idx) => new Date().getFullYear() - 1 + idx);
 
@@ -94,6 +115,7 @@ export default function CalendarioLaboralPage() {
                   <input
                     type="checkbox"
                     checked={dia.activo}
+                    disabled={!puedeGestionar}
                     onChange={() => alternarDia(indice)}
                     className="h-4 w-4 accent-blue-700"
                   />
@@ -109,8 +131,9 @@ export default function CalendarioLaboralPage() {
                 <input
                   type="time"
                   value={horaInicio}
+                  disabled={!puedeGestionar}
                   onChange={(event) => setHoraInicio(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-100"
                 />
               </div>
               <div>
@@ -120,8 +143,9 @@ export default function CalendarioLaboralPage() {
                 <input
                   type="time"
                   value={horaFin}
+                  disabled={!puedeGestionar}
                   onChange={(event) => setHoraFin(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-100"
                 />
               </div>
               <div>
@@ -148,8 +172,9 @@ export default function CalendarioLaboralPage() {
               </label>
               <select
                 value={zonaHoraria}
+                disabled={!puedeGestionar}
                 onChange={(event) => setZonaHoraria(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-100"
               >
                 <option value="America/Lima">America/Lima (UTC-05:00)</option>
                 <option value="UTC">UTC</option>
@@ -179,50 +204,63 @@ export default function CalendarioLaboralPage() {
               </label>
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <input
-                type="date"
-                aria-label="Fecha del feriado"
-                value={fechaNueva}
-                onChange={(event) => setFechaNueva(event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-              <select
-                aria-label="Tipo de feriado"
-                value={tipoFeriadoNuevo}
-                onChange={(event) => setTipoFeriadoNuevo(event.target.value as TipoFeriado)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="INSTITUCIONAL">Feriado Institucional</option>
-                <option value="NACIONAL">Feriado Nacional</option>
-                <option value="REGIONAL_UCAYALI">Feriado Regional Ucayali</option>
-                <option value="DUELO_NACIONAL">Duelo Nacional</option>
-              </select>
-              <input
-                aria-label="Descripción del feriado"
-                value={nombreNuevo}
-                onChange={(event) => setNombreNuevo(event.target.value)}
-                placeholder="Descripción (mínimo 5 caracteres)"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-              <input
-                aria-label="Base legal"
-                value={baseLegalNueva}
-                onChange={(event) => setBaseLegalNueva(event.target.value)}
-                placeholder="Base legal (opcional, ej. R.D. N° 015)"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-              <div className="sm:col-span-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void agregarFeriado()}
-                  disabled={isSaving}
-                  className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            {puedeGestionar && (
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <input
+                  type="date"
+                  aria-label="Fecha del feriado"
+                  value={fechaNueva}
+                  disabled={Boolean(feriadoEditandoId)}
+                  onChange={(event) => setFechaNueva(event.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-100"
+                />
+                <select
+                  aria-label="Tipo de feriado"
+                  value={tipoFeriadoNuevo}
+                  onChange={(event) => setTipoFeriadoNuevo(event.target.value as TipoFeriado)}
+                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
                 >
-                  Agregar
-                </button>
+                  <option value="INSTITUCIONAL">Feriado Institucional</option>
+                  <option value="NACIONAL">Feriado Nacional</option>
+                  <option value="REGIONAL_UCAYALI">Feriado Regional Ucayali</option>
+                  <option value="DUELO_NACIONAL">Duelo Nacional</option>
+                </select>
+                <input
+                  aria-label="Descripción del feriado"
+                  value={nombreNuevo}
+                  onChange={(event) => setNombreNuevo(event.target.value)}
+                  placeholder="Descripción (mínimo 5 caracteres)"
+                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                />
+                <input
+                  aria-label="Base legal"
+                  value={baseLegalNueva}
+                  onChange={(event) => setBaseLegalNueva(event.target.value)}
+                  placeholder="Base legal (opcional, ej. R.D. N° 015)"
+                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                />
+                <div className="sm:col-span-2 flex justify-end gap-2">
+                  {feriadoEditandoId && (
+                    <button
+                      type="button"
+                      onClick={cancelarEdicionFeriado}
+                      disabled={isSaving}
+                      className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void agregarFeriado()}
+                    disabled={isSaving}
+                    className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                  >
+                    {feriadoEditandoId ? "Actualizar feriado" : "Agregar"}
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="mt-5 max-h-96 space-y-3 overflow-y-auto pr-1">
               {!isLoading && feriados.length === 0 && <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">No hay feriados activos registrados para {anio}.</p>}
@@ -239,14 +277,26 @@ export default function CalendarioLaboralPage() {
                       {feriado.baseLegal ? ` · ${feriado.baseLegal}` : ""}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void quitarFeriado(feriado.id)}
-                    disabled={isSaving}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100"
-                  >
-                    Quitar
-                  </button>
+                  {puedeGestionar && (
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => iniciarEdicionFeriado(feriado)}
+                        disabled={isSaving}
+                        className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void quitarFeriado(feriado.id)}
+                        disabled={isSaving}
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -312,16 +362,18 @@ export default function CalendarioLaboralPage() {
           )}
         </section>
 
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            onClick={() => void guardarConfiguracion()}
-            disabled={isSaving || isLoading}
-            className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
-          >
-            Guardar calendario
-          </button>
-        </div>
+        {puedeGestionar && (
+          <div className="mt-6 flex justify-end">
+            <button
+              type="button"
+              onClick={() => void guardarConfiguracion()}
+              disabled={isSaving || isLoading}
+              className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            >
+              Guardar calendario
+            </button>
+          </div>
+        )}
       </section>
     </main>
   );

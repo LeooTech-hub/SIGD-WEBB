@@ -46,7 +46,11 @@ import {
 import {
   anioEnLima,
   filtrosCuellosBotellaSchema,
+  filtrosExportacionSchema,
+  filtrosResumenSchema,
+  resolverRangoPeriodo,
 } from '../../../../src/domains/corelink/reportes.schemas.js';
+import { crearControladorReportes } from '../../../../src/domains/corelink/reportes.controller.js';
 import { obtenerPartesLima } from '../../../../src/domains/tramicore/horarioCorte.util.js';
 import { calcularSla } from '../../../../src/domains/rutadoc/sla.service.js';
 
@@ -573,5 +577,62 @@ describe('Servicio: agregación y degradación sin caché', () => {
     const serie = await servicio.tendencias(2026, 'UA-DIR');
     expect(unidadCapturada).toBe('UA-DIR');
     expect(serie[4]).toEqual({ mes: 5, radicados: 10, atendidos: 6, observados: 3 });
+  });
+
+  it('36 soporta filtros por anio y rango desde/hasta y rechaza rangos inválidos', () => {
+    const anual = filtrosResumenSchema.parse({ anio: 2026 });
+    expect(resolverRangoPeriodo(anual)).toEqual({ desde: '2026-01', hasta: '2026-12' });
+
+    const rango = filtrosCuellosBotellaSchema.parse({ desde: '2026-03', hasta: '2026-05' });
+    expect(resolverRangoPeriodo(rango)).toEqual({ desde: '2026-03', hasta: '2026-05' });
+
+    expect(() => filtrosResumenSchema.parse({ anio: 2026, periodo: '2026-01' })).toThrow();
+    expect(() => filtrosResumenSchema.parse({ desde: '2026-05', hasta: '2026-03' })).toThrow();
+    expect(() => filtrosResumenSchema.parse({ desde: '2026-01' })).toThrow();
+    expect(() => filtrosResumenSchema.parse({ desde: '2010-01', hasta: '2026-12' })).toThrow();
+
+    // Retrocompatibilidad en exportación: acepta anio + periodo y prioriza periodo
+    const exp = filtrosExportacionSchema.parse({ anio: 2026, periodo: '2026-05' });
+    expect(resolverRangoPeriodo(exp)).toEqual({ desde: '2026-05', hasta: '2026-05' });
+  });
+
+  it('37 consolida distribucionRetencion multi-mes sumando expedientes por tramo y recalcula porcentajes', async () => {
+    const repoMultiMes = {
+      ...repositorioFalso,
+      obtenerRetencion: async () => [
+        { unidadOrganicaId: 'UA', tramo: '01_00_05', limiteInferiorDias: 0, nExpedientes: 3, promedioDiasHabiles: 2, promedioHorasHabiles: 8, porcentajeDelArea: 100 },
+        { unidadOrganicaId: 'UA', tramo: '01_00_05', limiteInferiorDias: 0, nExpedientes: 1, promedioDiasHabiles: 4, promedioHorasHabiles: 16, porcentajeDelArea: 50 },
+        { unidadOrganicaId: 'UA', tramo: '06_31_45', limiteInferiorDias: 31, nExpedientes: 1, promedioDiasHabiles: 40, promedioHorasHabiles: 120, porcentajeDelArea: 50 },
+      ],
+    };
+    const servicio = new ServicioMgdAnalytics(repoMultiMes as never);
+    const dist = await servicio.distribucionRetencion({ desde: '2026-01', hasta: '2026-02' });
+    const tramos = dist.get('UA');
+    expect(tramos).toEqual([
+      { tramo: '01_00_05', nExpedientes: 4, porcentajeDelArea: 80 },
+      { tramo: '06_31_45', nExpedientes: 1, porcentajeDelArea: 20 },
+    ]);
+  });
+
+  it('38 autoriza reportes mediante permiso REPORTE_LEER cuando el proveedor entrega permisos', async () => {
+    const servicio = new ServicioMgdAnalytics(repositorioFalso as never);
+    const controlador = crearControladorReportes(
+      {
+        obtenerActor: async () => ({
+          id: 'u-1',
+          roles: ['ESPECIALISTA'],
+          permisos: ['REPORTE_LEER'],
+        }),
+      },
+      servicio,
+      { ...repositorioFalso, obtenerNombresUnidades: async () => new Map() } as never,
+    );
+    let jsonPayload: unknown;
+    await controlador.resumen(
+      { query: { anio: '2026' } } as never,
+      { json: (body: unknown) => { jsonPayload = body; } } as never,
+      () => undefined,
+    );
+    expect((jsonPayload as { periodo: string }).periodo).toBe('2026');
   });
 });

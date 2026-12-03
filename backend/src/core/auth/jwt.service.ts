@@ -208,6 +208,7 @@ export function verificarTokenRefresco(token: string, opciones: { ahora?: number
 }
 
 export const SCOPE_DESCARGA_DOCUCORE = 'docucore:documento:descargar';
+export const SCOPE_DESCARGA_STORAGE = 'storage:archivo:descargar';
 
 export type ClaimsJwtDescargaDocuCore = ClaimsJwt & {
   scope: typeof SCOPE_DESCARGA_DOCUCORE;
@@ -235,6 +236,36 @@ export function verificarTokenDescargaDocuCore(token: string): ClaimsJwtDescarga
   return {
     ...claims,
     scope: SCOPE_DESCARGA_DOCUCORE,
+    resource: claims.resource,
+  };
+}
+
+export type ClaimsJwtDescargaStorage = ClaimsJwt & {
+  scope: typeof SCOPE_DESCARGA_STORAGE;
+  resource: string;
+};
+
+export function firmarTokenDescargaStorage(
+  usuarioId: string,
+  cargaId: string,
+  expiraSegundos = 900,
+): string {
+  return firmarTokenAcceso({
+    sub: usuarioId,
+    expiraSegundos,
+    scope: SCOPE_DESCARGA_STORAGE,
+    resource: cargaId,
+  });
+}
+
+export function verificarTokenDescargaStorage(token: string): ClaimsJwtDescargaStorage {
+  const claims = verificarTokenAcceso(token, { permitirAlcance: true });
+  if (claims.scope !== SCOPE_DESCARGA_STORAGE || !claims.resource) {
+    throw new UnauthorizedError({ detail: 'El token no autoriza la descarga del documento.' });
+  }
+  return {
+    ...claims,
+    scope: SCOPE_DESCARGA_STORAGE,
     resource: claims.resource,
   };
 }

@@ -27,16 +27,17 @@ export default function DashboardEjecutivoPage() {
   const [rangeStart, setRangeStart] = useState("2026-01-01");
   const [rangeEnd, setRangeEnd] = useState("2026-12-31");
   const [unitId, setUnitId] = useState("");
-  const start = periodMode === "custom"
+  const rawStart = periodMode === "custom"
     ? rangeStart
     : periodMode === "month"
       ? `${year}-${month}-01`
       : `${year}-01-01`;
-  const end = periodMode === "custom"
+  const rawEnd = periodMode === "custom"
     ? rangeEnd
     : periodMode === "month"
       ? new Date(Date.UTC(year, Number(month), 0)).toISOString().slice(0, 10)
       : `${year}-12-31`;
+  const [start, end] = rawStart <= rawEnd ? [rawStart, rawEnd] : [rawEnd, rawStart];
   const filters = {
     fechaInicio: start,
     fechaFin: end,
@@ -46,7 +47,7 @@ export default function DashboardEjecutivoPage() {
     ...(periodMode === "month" ? { mes: month } : {}),
     ...(unitId ? { unidadOrganicaId: unitId } : {}),
   };
-  const { summary, trend, estados, cuellosBotella, executive, units, isLoading, isError, errorMessage, refetch } = useDashboardMetrics(filters);
+  const { summary, trend, estados, cuellosBotella, executive, units, isLoading, isFetching, isError, errorMessage, refetch } = useDashboardMetrics(filters);
 
   const state: DashboardPageState = isLoading ? "loading" : isError ? "error" : "ready";
   const summaryMetrics = summary?.metrics ?? [];
@@ -113,8 +114,13 @@ export default function DashboardEjecutivoPage() {
         >
           <h1 className="text-2xl font-bold text-slate-900">No se pudo cargar el tablero ejecutivo</h1>
           <p className="mt-3 text-slate-600">{errorMessage ?? "La consulta a la API de reportes no respondió correctamente."}</p>
-          <button type="button" onClick={() => void refetch()} className="mt-5 rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-300">
-            Reintentar
+          <button
+            type="button"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+            className="mt-5 rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
+          >
+            {isFetching ? "Reintentando..." : "Reintentar"}
           </button>
           {filterControls}
         </section>

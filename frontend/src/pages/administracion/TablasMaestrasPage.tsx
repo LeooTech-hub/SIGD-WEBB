@@ -1,8 +1,11 @@
 import AdminPageHeader from "../../components/administracion/AdminPageHeader";
 import OrganigramaTreeView from "../../components/administracion/OrganigramaTreeView";
+import { PERMISOS, esSuperAdmin, tienePermiso } from "../../auth/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { useTablasMaestras } from "../../hooks/useTablasMaestras";
 
 export default function TablasMaestrasPage() {
+  const usuario = useAuthStore((state) => state.usuario);
   const {
     tipos,
     registros,
@@ -33,6 +36,10 @@ export default function TablasMaestrasPage() {
     error,
     recargar,
   } = useTablasMaestras();
+
+  const puedeGestionarMaestras = !usuario || tienePermiso(usuario.permisos, PERMISOS.MAESTRAS_GESTIONAR);
+  const puedeEditarTipoActivo = puedeGestionarMaestras && (tipoActivo !== "Roles" || !usuario || esSuperAdmin(usuario.rol));
+  const areaEditada = registroEditando ? areasOrganicas.find((a) => a.id === registroEditando) : undefined;
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
@@ -103,23 +110,25 @@ export default function TablasMaestrasPage() {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => { if (mostrarFormulario) cancelarFormulario(); else setMostrarFormulario(true); }}
-              className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
-            >
-              {mostrarFormulario ? "Cancelar edición" : "+ Nuevo registro"}
-            </button>
+            {puedeEditarTipoActivo && (
+              <button
+                type="button"
+                onClick={() => { if (mostrarFormulario) cancelarFormulario(); else setMostrarFormulario(true); }}
+                className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                {mostrarFormulario ? "Cancelar edición" : "+ Nuevo registro"}
+              </button>
+            )}
           </div>
 
-          {mostrarFormulario && (
+          {mostrarFormulario && puedeEditarTipoActivo && (
             <div className="mt-5 grid gap-4 border-t border-slate-200 pt-5 md:grid-cols-3">
               <div>
                 <label className="mb-1.5 block text-sm font-semibold">Código</label>
                 <input
                   value={codigo}
                   onChange={(event) => setCodigo(event.target.value)}
-                  placeholder="Ej. ARE-007"
+                  placeholder={tipoActivo === "Áreas" ? "Ej. OFIC_TI" : "Ej. COD_001"}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
                 />
               </div>
@@ -143,7 +152,11 @@ export default function TablasMaestrasPage() {
                   >
                     <option value="">Nivel raíz (sin padre)</option>
                     {areasOrganicas
-                      .filter((area) => area.id !== registroEditando && area.estado === "Activo")
+                      .filter((area) =>
+                        area.id !== registroEditando &&
+                        area.estado === "Activo" &&
+                        (!areaEditada || !area.ruta.startsWith(`${areaEditada.ruta}.`))
+                      )
                       .map((area) => (
                         <option key={area.id} value={area.id}>
                           {area.codigo} — {area.nombre}
@@ -231,23 +244,29 @@ export default function TablasMaestrasPage() {
                       </span>
                     </td>
                     <td className="px-6 py-4">
-                      <button
-                        type="button"
-                        onClick={() => editarRegistro(registro.id)}
-                        disabled={isSaving}
-                        className="mr-2 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                      >Editar</button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMensaje("");
-                          alternarEstado(registro.id);
-                        }}
-                        disabled={isSaving}
-                        className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100"
-                      >
-                        {registro.estado === "Activo" ? "Inactivar" : "Activar"}
-                      </button>
+                      {puedeEditarTipoActivo ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => editarRegistro(registro.id)}
+                            disabled={isSaving}
+                            className="mr-2 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                          >Editar</button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMensaje("");
+                              alternarEstado(registro.id);
+                            }}
+                            disabled={isSaving}
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100"
+                          >
+                            {registro.estado === "Activo" ? "Inactivar" : "Activar"}
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-400">Solo lectura</span>
+                      )}
                     </td>
                   </tr>
                 ))}
