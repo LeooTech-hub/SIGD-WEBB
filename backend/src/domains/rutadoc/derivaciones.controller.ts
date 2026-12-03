@@ -6,6 +6,7 @@ import { ArchivarExpedienteSchema } from './dto/archivarExpediente.dto.js';
 import { derivarExpediente, atenderExpediente, archivarExpediente, registrarActuacion } from './derivaciones.service.js';
 import type { ActorRutaDoc } from './rutadoc.types.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../shared/domain/errors/index.js';
+import { despacharOutboxInmediato } from '../../audit/outbox-inmediato.js';
 
 const ROLES_DERIVAR = new Set(['SUPER_ADMIN', 'DIRECTOR', 'MESA_PARTES', 'DOCENTE']);
 const ROLES_RESOLVER = new Set(['SUPER_ADMIN', 'DIRECTOR', 'DOCENTE']);
@@ -63,6 +64,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
 
         // 4. Confirmar transacción
         await cliente.query('COMMIT');
+        await despacharOutboxInmediato(pool);
 
         res.status(200).json({
           ok: true,
@@ -96,6 +98,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
         await cliente.query('BEGIN');
         await atenderExpediente(cliente, expedienteId, datos);
         await cliente.query('COMMIT');
+        await despacharOutboxInmediato(pool);
         res.status(200).json({
           ok: true,
           mensaje: 'Atención resolutiva registrada exitosamente.',
@@ -123,6 +126,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
         await cliente.query('BEGIN');
         await archivarExpediente(cliente, expedienteId, datos);
         await cliente.query('COMMIT');
+        await despacharOutboxInmediato(pool);
         res.status(200).json({
           ok: true,
           mensaje: 'Archivado fisico registrado exitosamente.',
@@ -202,6 +206,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
         await registrarActuacion(cliente, expedienteId, 'OBSERVACION', { motivo }, 'ExpedienteObservado');
 
         await cliente.query('COMMIT');
+        await despacharOutboxInmediato(pool);
 
         res.status(200).json({
           ok: true,
@@ -238,6 +243,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
         await registrarActuacion(cliente, expedienteId, 'CORRECCION', { motivo }, 'ExpedienteSubsanado');
 
         await cliente.query('COMMIT');
+        await despacharOutboxInmediato(pool);
 
         res.status(200).json({
           ok: true,
