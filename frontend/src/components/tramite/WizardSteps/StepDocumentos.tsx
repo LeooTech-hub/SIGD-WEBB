@@ -35,6 +35,8 @@ interface CatalogoTupaItem {
   codigo?: string;
   nombre: string;
   unidad: string;
+  plazoDias?: number;
+  derechoPago?: string | null;
 }
 
 const MAX_FILE_SIZE_BYTES = MAX_TRAMITE_PDF_SIZE_BYTES; // 20 MB
@@ -106,7 +108,15 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
   useEffect(() => {
     const control = new AbortController();
     apiClient
-      .get<Array<{ id: string; codigo?: string; denominacion: string; unidad_organica?: string }>>(
+      .get<Array<{
+        id: string;
+        codigo?: string;
+        denominacion: string;
+        unidad_organica?: string;
+        plazo_dias?: number;
+        monto_soles?: string | number | null;
+        derecho_pago_texto?: string | null;
+      }>>(
         '/api/v1/tramites/tupa',
         { signal: control.signal },
       )
@@ -117,6 +127,10 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
           codigo: tramite.codigo,
           nombre: tramite.denominacion,
           unidad: tramite.unidad_organica ?? '',
+          plazoDias: tramite.plazo_dias,
+          derechoPago:
+            tramite.derecho_pago_texto ??
+            (tramite.monto_soles != null ? `S/. ${Number(tramite.monto_soles).toFixed(2)}` : null),
         }));
         setCatalogoTupa(items);
         setCatalogoError(null);
@@ -429,7 +443,7 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
                 : '-- Seleccione un procedimiento oficial --'}
             </option>
             {catalogoTupa.map((t) => {
-              const etiqueta = `${t.codigo ? `${t.codigo} — ` : ''}${t.nombre}${t.unidad ? ` (${t.unidad})` : ''}`;
+              const etiqueta = `${t.codigo ? `${t.codigo} — ` : ''}${t.nombre}${t.derechoPago ? ` · ${t.derechoPago}` : ''}${t.unidad ? ` (${t.unidad})` : ''}`;
               return (
                 <option key={t.id} value={t.id}>
                   {etiqueta}
@@ -437,6 +451,30 @@ export const StepDocumentos: React.FC<StepDocumentosProps> = ({
               );
             })}
           </select>
+          {(() => {
+            const seleccionado = catalogoTupa.find((item) => item.id === data.tipoTramiteId);
+            if (!seleccionado) return null;
+            return (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-slate-700">
+                {seleccionado.unidad && (
+                  <span>
+                    <strong>Área:</strong> {seleccionado.unidad}
+                  </span>
+                )}
+                {seleccionado.derechoPago && (
+                  <span>
+                    <strong>Derecho de pago:</strong>{' '}
+                    <span className="font-bold text-[#006EC7]">{seleccionado.derechoPago}</span>
+                  </span>
+                )}
+                {seleccionado.plazoDias && (
+                  <span>
+                    <strong>Plazo legal:</strong> {seleccionado.plazoDias} días hábiles
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           {catalogoError && (
             <p role="alert" className="mt-1.5 text-xs text-red-600 font-medium">
               ⚠️ {catalogoError}
