@@ -16,10 +16,20 @@ afterEach(() => {
 });
 
 describe('ResendMailer', () => {
-  it('rechaza el arranque del worker si faltan las variables de Resend', () => {
-    expect(() => validarConfiguracionResend({})).toThrow('RESEND_API_KEY y RESEND_FROM');
+  it('rechaza el arranque sin configuración completa de Resend ni SMTP', () => {
+    expect(() => validarConfiguracionResend({})).toThrow('RESEND_API_KEY + RESEND_FROM o SMTP_HOST + SMTP_USER + SMTP_PASS');
     expect(validarConfiguracionResend({ RESEND_API_KEY: 're_test', RESEND_FROM: 'tramites@example.test' }))
       .toBeUndefined();
+    expect(validarConfiguracionResend({ SMTP_HOST: 'smtp.example.test', SMTP_USER: 'tramites@example.test', SMTP_PASS: 'test-only' }))
+      .toBeUndefined();
+  });
+
+  it.each([
+    { SMTP_HOST: 'smtp.example.test', SMTP_USER: 'tramites@example.test' },
+    { SMTP_HOST: 'smtp.example.test', SMTP_PASS: 'test-only' },
+    { SMTP_USER: 'tramites@example.test', SMTP_PASS: 'test-only' },
+  ])('rechaza configuración SMTP incompleta: %j', (env) => {
+    expect(() => validarConfiguracionResend(env)).toThrow('SMTP_HOST + SMTP_USER + SMTP_PASS');
   });
 
   it('envía el correo con remitente, destinatarios e idempotency key', async () => {
@@ -71,7 +81,7 @@ describe('ResendMailer', () => {
     const fetchFn = vi.fn<typeof fetch>();
     const mailer = new ResendMailer({ apiKey: '', from: '', fetchFn });
 
-    await expect(mailer.send(email)).rejects.toThrow('Falta RESEND_API_KEY o RESEND_FROM');
+    await expect(mailer.send(email)).rejects.toThrow('Falta RESEND_API_KEY/RESEND_FROM o configuración SMTP_*');
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
