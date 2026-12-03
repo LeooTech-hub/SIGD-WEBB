@@ -49,9 +49,11 @@ try {
     GRANT USAGE ON SCHEMA sigd_auth, sigd_org, sigd_tra, sigd_doc TO sigd_app;
     GRANT SELECT ON sigd_auth.cuenta_usuario, sigd_auth.persona_natural, sigd_auth.persona_juridica,
       sigd_auth.perfil_usuario, sigd_auth.sesion_usuario, sigd_auth.notificacion_casilla TO sigd_app;
+    GRANT SELECT (id_persona, id_documento) ON sigd_auth.persona TO sigd_app;
     GRANT SELECT ON sigd_org.rol_sistema, sigd_org.usuario_rol, sigd_org.rol_permiso,
       sigd_org.permiso_sistema, sigd_org.asignacion_personal, sigd_org.politicas_seguridad TO sigd_app;
     GRANT SELECT ON sigd_tra.expediente, sigd_doc.documento_adjunto TO sigd_app;
+    GRANT SELECT (carga_id, s3_bucket, s3_key) ON sigd_doc.carga_documento TO sigd_app;
     GRANT UPDATE (intentos_fallidos, bloqueado_hasta, ultimo_acceso)
       ON sigd_auth.cuenta_usuario TO sigd_app;
     GRANT INSERT, UPDATE (revocado_en) ON sigd_auth.sesion_usuario TO sigd_app;
@@ -66,8 +68,8 @@ try {
   Object.assign(process.env, s3.env, {
     AUTH_JWT_SECRET: randomBytes(32).toString('hex'), CORS_ORIGIN: origenFrontend,
   });
-  const { construirApp } = await import('../../src/app.js');
-  const app = construirApp(apiPool, bus);
+  const { construirApp } = await import('../../src/create-app.js');
+  const app = construirApp(apiPool, { busSse: bus });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   heartbeat = setInterval(() => bus.emitirHeartbeat(), HEARTBEAT_SEGUNDOS * 1000);
