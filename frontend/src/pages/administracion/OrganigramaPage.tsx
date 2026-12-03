@@ -150,7 +150,7 @@ export default function OrganigramaPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Organigrama institucional"
         description="Consulta y administración de la estructura orgánica y sus dependencias vigentes."

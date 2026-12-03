@@ -92,7 +92,7 @@ export default function UsuariosPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Gestión de Usuarios"
         description="Administración de cuentas, áreas, cargos, roles y estados."

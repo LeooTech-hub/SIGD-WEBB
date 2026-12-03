@@ -57,7 +57,7 @@ export default function RolesPermisosPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Roles y Permisos"
         description="Control de acceso por rol, acción y alcance institucional (RBAC)."

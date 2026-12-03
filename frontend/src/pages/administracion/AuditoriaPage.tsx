@@ -42,7 +42,7 @@ export default function AuditoriaPage() {
   } = useAuditLogs();
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Logs de Auditoría"
         description="Trazabilidad inmutable (WORM), acciones, accesos y correlación X-Correlation-ID."

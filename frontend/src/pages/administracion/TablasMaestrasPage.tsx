@@ -42,7 +42,7 @@ export default function TablasMaestrasPage() {
   const areaEditada = registroEditando ? areasOrganicas.find((a) => a.id === registroEditando) : undefined;
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Tablas Maestras"
         description="Configuración institucional de sedes, organigrama y tipos documentales."

@@ -1154,3 +1154,301 @@
     animation: none !important;
   }
 }
+
+/* Administración. El panel de auditoría se monta en un portal fuera del <main>. */
+.sigd-admin-page {
+  --admin-page: #f4f6f9;
+  --admin-surface: #fff;
+  --admin-tint: #eef3f9;
+  --admin-border: #c9d5e2;
+  --admin-control-border: #768ba3;
+  --admin-ink: #173452;
+  --admin-muted: #4b6078;
+  --admin-blue: #145ca8;
+  --admin-blue-hover: #103f78;
+  --admin-blue-tint: #e9f2fc;
+  --admin-success-tint: #eaf6ef;
+  --admin-warning-tint: #fff4dc;
+  --admin-error-tint: #fceff0;
+  --admin-focus: #1557a1;
+  --admin-shadow: 0 2px 8px rgb(23 52 82 / 7%);
+  color-scheme: light;
+}
+
+.sigd-app-redesign .sigd-app-content main.sigd-admin-page {
+  color: var(--admin-ink) !important;
+  background: var(--admin-page) !important;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* La especificidad del ámbito prevalece sobre las utilidades y las reglas importantes del portal. */
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(header, [class~="bg-white"]) {
+  border-color: var(--admin-border) !important;
+  color: var(--admin-ink);
+  background: var(--admin-surface) !important;
+  box-shadow: var(--admin-shadow);
+  backdrop-filter: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="bg-slate-50"], [class~="bg-slate-100"], [class~="bg-slate-200"],
+  [class~="bg-slate-900/90"], [class~="bg-slate-800/90"]
+) {
+  border-color: var(--admin-border) !important;
+  color: var(--admin-ink);
+  background: var(--admin-tint) !important;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.sigd-app-content .sigd-admin-page > header {
+  box-shadow: var(--admin-shadow) !important;
+}
+
+.sigd-app-content .sigd-admin-page article.group:hover {
+  border-color: var(--admin-control-border) !important;
+  translate: none;
+}
+
+.sigd-app-content .sigd-admin-page article.group:hover svg {
+  scale: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="text-slate-950"], [class~="text-slate-900"], [class~="text-slate-800"]
+) {
+  color: var(--admin-ink) !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="text-slate-700"], [class~="text-slate-600"], [class~="text-slate-500"], [class~="text-slate-400"]
+) {
+  color: var(--admin-muted) !important;
+}
+
+.sigd-admin-page[role="dialog"] :is([class~="text-white"], [class~="text-slate-100"], [class~="text-slate-200"], [class~="text-slate-300"]) {
+  color: var(--admin-ink);
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="text-blue-600"], [class~="text-blue-700"], [class~="text-blue-800"], [class~="text-blue-950"],
+  [class~="text-sky-300"], [class~="text-sky-400"]
+) {
+  color: var(--admin-blue-hover) !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="bg-blue-50"], [class~="bg-blue-50/50"], [class~="bg-blue-100"]
+) {
+  border-color: #a6bfdc !important;
+  color: var(--admin-blue-hover);
+  background: var(--admin-blue-tint) !important;
+  box-shadow: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-emerald-900/70"]
+) {
+  border-color: #8dc2a8 !important;
+  color: #17583d;
+  background: var(--admin-success-tint) !important;
+  box-shadow: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="bg-amber-50"], [class~="bg-amber-100"], [class~="bg-amber-900/70"]
+) {
+  border-color: #cca45e !important;
+  color: #694909;
+  background: var(--admin-warning-tint) !important;
+  box-shadow: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="bg-red-50"], [class~="bg-red-100"], [class~="bg-red-900/70"]
+) {
+  border-color: #d99fa3 !important;
+  color: #8b2530;
+  background: var(--admin-error-tint) !important;
+  box-shadow: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="text-emerald-200"], [class~="text-emerald-700"], [class~="text-emerald-800"]
+) {
+  color: #17583d !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="text-amber-200"], [class~="text-amber-700"], [class~="text-amber-800"]
+) {
+  color: #694909 !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(
+  [class~="text-red-200"], [class~="text-red-700"], [class~="text-red-800"]
+) {
+  color: #8b2530 !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) [class*="border-slate-"] {
+  border-color: var(--admin-border) !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  border-color: var(--admin-control-border) !important;
+  color: var(--admin-ink) !important;
+  background: var(--admin-surface) !important;
+  box-shadow: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):disabled {
+  background: var(--admin-tint) !important;
+}
+
+.sigd-admin-page :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--admin-blue);
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input, textarea)::placeholder {
+  color: var(--admin-muted) !important;
+  opacity: 1;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input, select, textarea):focus {
+  border-color: var(--admin-focus) !important;
+  box-shadow: none !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--admin-focus) !important;
+  outline-offset: 2px;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) select option {
+  color: var(--admin-ink);
+  background: var(--admin-surface);
+}
+
+.sigd-app-content .sigd-admin-page table {
+  border-color: var(--admin-border) !important;
+  color: var(--admin-ink);
+  background: var(--admin-surface);
+}
+
+.sigd-app-content .sigd-admin-page :is(thead, thead[class~="bg-slate-50"]) {
+  color: var(--admin-ink) !important;
+  background: var(--admin-tint) !important;
+  box-shadow: none;
+}
+
+.sigd-app-content .sigd-admin-page tbody :is(tr, tr[class~="hover:bg-slate-50"]) {
+  border-color: var(--admin-border) !important;
+  color: var(--admin-ink);
+  background: var(--admin-surface) !important;
+  box-shadow: none;
+}
+
+.sigd-app-content .sigd-admin-page tbody :is(tr, tr[class~="hover:bg-slate-50"]):hover {
+  background: var(--admin-blue-tint) !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button {
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+/* El tema anterior también coincide con clases que solo declaran un color de hover. */
+.sigd-app-content .sigd-admin-page button:is(
+  [class~="hover:bg-slate-50"], [class~="hover:bg-slate-100"], [class~="hover:bg-blue-50"],
+  [class~="hover:bg-emerald-50"], [class~="hover:bg-amber-50"], [class~="hover:bg-red-50"]
+) {
+  color: var(--admin-ink);
+  background: var(--admin-surface) !important;
+}
+
+.sigd-app-content .sigd-admin-page button:hover {
+  transform: none;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button[class*="border-slate-"] {
+  border-color: var(--admin-control-border) !important;
+}
+
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) button:not(:disabled):hover:is(
+  [class~="hover:bg-slate-50"], [class~="hover:bg-slate-100"], [class~="hover:bg-slate-200"],
+  [class~="hover:bg-slate-800"], [class~="hover:bg-blue-50"]
+) {
+  background: var(--admin-blue-tint) !important;
+  box-shadow: none;
+}
+
+.sigd-app-content .sigd-admin-page button[class~="hover:bg-emerald-50"]:hover:not(:disabled) {
+  background: var(--admin-success-tint) !important;
+}
+
+.sigd-app-content .sigd-admin-page button[class~="hover:bg-amber-50"]:hover:not(:disabled) {
+  background: var(--admin-warning-tint) !important;
+}
+
+.sigd-app-content .sigd-admin-page button[class~="hover:bg-red-50"]:hover:not(:disabled) {
+  background: var(--admin-error-tint) !important;
+}
+
+.sigd-app-content .sigd-admin-page :is(button, a)[class~="bg-blue-700"] {
+  border-color: var(--admin-blue) !important;
+  color: #fff !important;
+  background: var(--admin-blue) !important;
+  box-shadow: none;
+}
+
+.sigd-app-content .sigd-admin-page :is(button, a)[class~="bg-blue-700"]:hover:not(:disabled) {
+  background: var(--admin-blue-hover) !important;
+}
+
+.sigd-app-content .sigd-admin-page button[class~="border-blue-600"] {
+  border-color: var(--admin-blue) !important;
+}
+
+.sigd-app-content .sigd-admin-page button[class~="bg-slate-800"] {
+  background: #344d69;
+}
+
+.sigd-app-content .sigd-admin-page button[class~="bg-slate-800"]:hover:not(:disabled) {
+  background: #233c58;
+}
+
+.sigd-app-content .sigd-admin-page button:disabled,
+.sigd-app-content .sigd-admin-page button[class~="bg-blue-700"]:disabled {
+  border-color: var(--admin-border) !important;
+  color: var(--admin-muted) !important;
+  background: var(--admin-tint) !important;
+  opacity: 1;
+}
+
+.sigd-app-content .sigd-admin-page [role="dialog"][class~="bg-slate-950/40"] {
+  border: 0;
+  color: var(--admin-ink);
+  background: rgb(15 33 56 / 55%) !important;
+  box-shadow: none;
+}
+
+.sigd-app-content .sigd-admin-page [role="dialog"][class~="bg-slate-950/40"] > [class~="bg-white"] {
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
+  box-shadow: 0 16px 42px rgb(23 52 82 / 22%);
+}
+
+.sigd-admin-page[role="dialog"] {
+  border-color: var(--admin-border);
+  color: var(--admin-ink);
+  background: var(--admin-surface);
+  box-shadow: 0 16px 42px rgb(23 52 82 / 22%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sigd-admin-page[role="dialog"] button {
+    transition: none;
+  }
+}

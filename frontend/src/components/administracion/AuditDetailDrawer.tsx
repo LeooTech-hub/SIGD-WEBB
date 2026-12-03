@@ -57,7 +57,7 @@ export default function AuditDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={`Detalle del registro ${registro.id}`}
-        className="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-sky-400/20 bg-slate-950 text-slate-100 shadow-2xl"
+        className="sigd-admin-page flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-sky-400/20 bg-slate-950 text-slate-100 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 p-6">
           <div>

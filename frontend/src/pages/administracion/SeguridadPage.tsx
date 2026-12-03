@@ -37,7 +37,7 @@ export default function SeguridadPage() {
   const [justificacion, setJustificacion] = useState("");
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Seguridad"
         description="Control de accesos, bloqueos e intentos fallidos de autenticación."

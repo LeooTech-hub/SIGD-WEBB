@@ -68,7 +68,7 @@ export default function CalendarioLaboralPage() {
   const aniosSelector = Array.from({ length: 5 }, (_, idx) => new Date().getFullYear() - 1 + idx);
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Calendario Laboral"
         description="Configuración de jornada, corte de recepción LPAG y feriados de Ucayali."

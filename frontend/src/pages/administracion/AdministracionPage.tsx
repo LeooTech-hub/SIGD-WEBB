@@ -111,7 +111,7 @@ export default function AdministracionPage() {
   });
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    <main className="sigd-admin-page min-h-screen bg-slate-100 text-slate-900">
       <AdminPageHeader
         title="Panel de Administración"
         description="Administración, Seguridad y Auditoría: configuración y control administrativo del sistema."
