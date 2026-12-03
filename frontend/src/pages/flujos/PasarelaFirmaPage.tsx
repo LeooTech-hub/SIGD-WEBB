@@ -94,7 +94,13 @@ export default function PasarelaFirmaPage() {
   }, []);
 
   function manejarFirmaValidada(resultado: EstadoResolucionFirmada) {
-    setMensaje(`Firma validada. La resolución quedó registrada con CVD ${resultado.cvd ?? 'generado'}.`);
+    const avance = resultado.estadoExpediente === 'RESUELTO'
+      ? ' El expediente pasó a RESUELTO.'
+      : '';
+    const notificacion = resultado.notificacionEncolada || resultado.estadoExpediente === 'RESUELTO'
+      ? ' La notificación quedó en cola para Casilla y correo.'
+      : '';
+    setMensaje(`Firma digital validada. CVD ${resultado.cvd ?? 'registrado'}.${avance}${notificacion}`);
     setDocumentoActivo(null);
     void cargarBandeja();
   }

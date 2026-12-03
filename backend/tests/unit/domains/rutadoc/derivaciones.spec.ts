@@ -48,6 +48,24 @@ describe('Actuaciones RutaDoc sobre el contrato 06', () => {
     expect(query).toHaveBeenLastCalledWith(expect.stringContaining('FROM sigd_tesoreria.pago p'), [codigoExpediente]);
     expect(query.mock.calls.some(([sql]) => /INSERT INTO/.test(sql))).toBe(false);
   });
+  it('permite que el callback de una firma ya validada resuelva sin revalidar la tenencia del área', async () => {
+    const contextoSinTenencia = crearContexto({ usuario_id: id, unidad_organica_id: '00000000-0000-4000-8000-000000000099' });
+    simularExpediente('EN_FIRMA', area);
+    query.mockResolvedValueOnce({ rows: [] });
+    simularEscritura(area);
+
+    await runWithContext(contextoSinTenencia, () => atenderExpediente(
+      cliente,
+      id,
+      { resultado_resumen: 'Resolución firmada digitalmente y validada' },
+      { exigirArea: false },
+    ));
+
+    const evento = query.mock.calls.find(([, params]) => params?.[2] === 'ExpedienteAtendido');
+    expect(evento?.[0]).toContain('evento_outbox');
+    expect(JSON.parse(String(evento?.[1][3])).datos_especificos.resultado_resumen)
+      .toBe('Resolución firmada digitalmente y validada');
+  });
   it('conserva metadata de archivo y emite outbox sin modificar historial', async () => {
     simularExpediente('RESUELTO');
     query.mockResolvedValueOnce({ rows: [] });

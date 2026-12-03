@@ -56,6 +56,8 @@ export interface SesionFirmaPeruResponse {
 export interface EstadoResolucionFirmada {
   resolucionId: string;
   estado: string;
+  estadoExpediente?: string;
+  notificacionEncolada?: boolean;
   firmada: boolean;
   cvd: string | null;
   firmante: string | null;

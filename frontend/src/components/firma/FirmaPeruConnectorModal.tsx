@@ -58,7 +58,7 @@ export default function FirmaPeruConnectorModal({
           </div>
 
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-5 text-blue-950">
-            Firma Perú solicitará el certificado del director. El SIGD valida que el certificado corresponda al DNI de la sesión, que el PDF conserve su integridad y que la firma PAdES con sello de tiempo resulte válida.
+            Conecta el Bit4id miniLector EVO v2 e inserta el DNI electrónico del director. Al iniciar, Firma Perú se abrirá en esta computadora y solicitará el PIN en su ventana oficial; no lo ingreses en SIGD. El sistema valida que el certificado corresponda al director, que el PDF conserve su integridad y que la firma con sello de tiempo sea válida.
           </div>
 
           <p className="text-xs leading-5 text-slate-600">
@@ -66,7 +66,7 @@ export default function FirmaPeruConnectorModal({
           </p>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-            Requiere el componente oficial Firma Perú Web y un certificado digital vigente. En Windows, el navegador Microsoft Edge es el recomendado por la guía oficial.
+            Requiere DNIe con certificado digital vigente, cliente local Firma Perú y el lector reconocido por Windows. En Windows, usa Microsoft Edge para abrir SIGD; la guía oficial de Firma Perú recomienda este navegador para iniciar el componente local.
           </div>
 
           {mensaje && (

@@ -100,8 +100,8 @@ export async function derivarExpediente(cliente: PoolClient, expedienteId: strin
 }
 
 export async function atenderExpediente(cliente: PoolClient, expedienteId: string,
-  datos: AtenderExpedienteDTO): Promise<void> {
-  await registrarActuacion(cliente, expedienteId, 'FIRMA', datos, 'ExpedienteAtendido', true);
+  datos: AtenderExpedienteDTO, opciones: { exigirArea?: boolean } = {}): Promise<void> {
+  await registrarActuacion(cliente, expedienteId, 'FIRMA', datos, 'ExpedienteAtendido', opciones.exigirArea ?? true);
 }
 
 export async function archivarExpediente(cliente: PoolClient, expedienteId: string,

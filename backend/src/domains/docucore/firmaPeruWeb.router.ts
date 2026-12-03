@@ -24,6 +24,9 @@ import {
 } from './firmaPeruSession.store.js';
 import { registrarCallbackRefirma } from './callbackRefirma.service.js';
 import { resolverHostPublicoFirmaPeru } from './firmaPeruConfig.js';
+import { setUsuarioId } from '../../shared/request-context/request-context.js';
+import { atenderExpediente } from '../rutadoc/derivaciones.service.js';
+import { despacharOutboxInmediato } from '../../audit/outbox-inmediato.js';
 
 const PDF_MAX_BYTES = 25 * 1024 * 1024;
 const PDF_MAGIC = Buffer.from('%PDF-');
@@ -627,10 +630,11 @@ export function crearRouterFirmaPeru(pool: Pool, sesiones: FirmaPeruSessionStore
         await guardarObjetoS3(objectBucket, objectKey, documento);
         objectSaved = true;
 
+        let cvdFirmado = '';
         const cliente = await pool.connect();
         try {
           await cliente.query('BEGIN');
-          const cvd = await registrarCallbackRefirma(cliente, {
+          cvdFirmado = await registrarCallbackRefirma(cliente, {
             documento_id: sesion.documentoId,
             resolucion_id: sesion.resolucionId,
             sha256_firmado: hashFirmado,
@@ -648,14 +652,31 @@ export function crearRouterFirmaPeru(pool: Pool, sesiones: FirmaPeruSessionStore
             [sesion.resolucionId, sesion.usuarioId, sesion.expedienteId],
           );
           if (actualizado.rowCount !== 1) throw new Error('La resolución cambió durante el registro de la firma.');
+          // El token de subida es de un solo uso y pertenece a una sesión que
+          // inició un director autorizado. Registrar esa identidad como actor
+          // de la transición de RutaDoc posterior a la firma validada.
+          setUsuarioId(sesion.usuarioId);
+          await atenderExpediente(cliente, sesion.expedienteId, {
+            resultado_resumen: `Resolución ${sesion.numeroBorrador} firmada digitalmente y validada. CVD: ${cvdFirmado}.`,
+          }, { exigirArea: false });
           await cliente.query('COMMIT');
-          res.status(201).json({ estado: 'FIRMADO_DIGITALMENTE', cvd, sha256Firmado: hashFirmado });
+          // La firma y el movimiento RESUELTO ya quedaron comprometidos; desde
+          // aquí nunca se debe borrar el PDF firmado aunque falle el despacho.
+          objectSaved = false;
         } catch (error) {
           await cliente.query('ROLLBACK').catch(() => undefined);
           throw error;
         } finally {
           cliente.release();
         }
+        await despacharOutboxInmediato(pool);
+        res.status(201).json({
+          estado: 'FIRMADO_DIGITALMENTE',
+          estadoExpediente: 'RESUELTO',
+          notificacionEncolada: true,
+          cvd: cvdFirmado,
+          sha256Firmado: hashFirmado,
+        });
       } catch (error) {
         if (objectSaved) await eliminarObjetoS3(objectBucket, objectKey).catch(() => undefined);
         console.error('Firma Perú rechazó o no pudo registrar el PDF firmado:', error);
@@ -671,16 +692,19 @@ export function crearRouterFirmaPeru(pool: Pool, sesiones: FirmaPeruSessionStore
       const resultado = await pool.query<{
         expediente_id: string;
         estado_resolucion: string;
+        estado_expediente: string;
         cvd: string | null;
         firmante: string | null;
         fecha_sello_tsa: string | null;
       }>(
         `SELECT r.expediente_id,
                 r.estado AS estado_resolucion,
+                COALESCE(ea.estado_nuevo, 'REGISTRADO') AS estado_expediente,
                 f.cvd,
                 f.firmante,
                 f.fecha_sello_tsa::text
            FROM sigd_doc.resolucion r
+           LEFT JOIN sigd_rut.estado_actual_expediente ea ON ea.expediente_id = r.expediente_id
            LEFT JOIN LATERAL (
              SELECT fd.cvd, fd.firmante, fd.fecha_sello_tsa
                FROM sigd_doc.documento_adjunto a
@@ -705,6 +729,7 @@ export function crearRouterFirmaPeru(pool: Pool, sesiones: FirmaPeruSessionStore
       res.json({
         resolucionId,
         estado: estado.estado_resolucion,
+        estadoExpediente: estado.estado_expediente,
         firmada: estado.estado_resolucion === 'FIRMADA' && Boolean(estado.cvd),
         cvd: estado.cvd,
         firmante: estado.firmante,
