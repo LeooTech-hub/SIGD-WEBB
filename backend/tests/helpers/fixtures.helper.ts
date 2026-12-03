@@ -28,9 +28,9 @@ export async function crearCuentaPrueba(
   documento?: string,
   codigoRol = 'CIUDADANO',
 ) {
-  const persona = await crearPersonaPrueba(pool, documento);
-  const areaId = await crearAreaPrueba('Mesa E2E', true, pool);
   const sufijo = randomBytes(8).toString('hex');
+  const persona = await crearPersonaPrueba(pool, documento);
+  const areaId = await crearAreaPrueba(`Mesa E2E ${sufijo}`, true, pool);
   const passwordHash = await argon2.hash(randomBytes(24).toString('base64url'), { type: argon2.argon2id });
   const { rows } = await pool.query<{ id_usuario: string }>(
     `INSERT INTO sigd_auth.cuenta_usuario (id_persona, usuario, correo, password_hash)
