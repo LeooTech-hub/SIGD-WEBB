@@ -13,7 +13,10 @@ const ORIGENES_SIGD = new Set([
 /** Solo extrae referencias. Nunca navega a una URL recibida del QR. */
 export function interpretarQrConsulta(texto: string, origen: string): ReferenciaConsultaQr | null {
   const valor = texto.trim();
-  if (valor.length > 512 || /[\u0000-\u001f\u007f]/.test(valor)) return null;
+  if (valor.length > 512 || [...valor].some((caracter) => {
+    const codigo = caracter.charCodeAt(0);
+    return codigo < 32 || codigo === 127;
+  })) return null;
   if (CUT.test(valor.toUpperCase())) return { tipo: 'cut', cut: valor.toUpperCase() };
   try {
     const url = new URL(valor, origen);

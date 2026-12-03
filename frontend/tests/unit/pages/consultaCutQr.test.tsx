@@ -27,6 +27,11 @@ describe('QR de consulta CUT', () => {
       .toEqual({ tipo: 'cargo', codigo: 'CARGO-ABCDEF12', huella: '0123456789abcdef' });
   });
 
+  it.each([0, 9, 10, 13, 31, 127])('rechaza el carácter de control %i dentro de una referencia', (codigo) => {
+    expect(interpretarQrConsulta(`${origen}/consulta/${cut.slice(0, 4)}${String.fromCharCode(codigo)}${cut.slice(4)}`, origen))
+      .toBeNull();
+  });
+
   it.each([
     `https://malicioso.test/consulta/${cut}`,
     `https://sigd-web-fronted.vercel.app.malicioso.test/consulta/${cut}`,

@@ -40,6 +40,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
       cliente.release();
     }
     await pool.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+    // Prerrequisito de la migración 33, limitado a este clúster E2E descartable.
+    await pool.query('CREATE ROLE sigd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION');
     // Runner oficial: aplica 06, 07, 11 y 22–24, con ledger y checksums intactos.
     await ejecutarMigraciones(pool);
     await pool.end();

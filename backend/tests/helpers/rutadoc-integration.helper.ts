@@ -64,6 +64,8 @@ export async function iniciarPostgresRutaDocIntegracion(): Promise<EntornoRutaDo
       allowedPort: contenedor.getPort(),
       expectedServerPort: 5432,
     });
+    // Rol externo requerido por la migración 33, solo en el contenedor aislado.
+    await pool.query('CREATE ROLE sigd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION');
     await ejecutarMigraciones(pool);
 
     const area = await pool.query<{ area_id: string }>(

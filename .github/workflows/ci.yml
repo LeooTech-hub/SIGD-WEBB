@@ -169,6 +169,8 @@ jobs:
           "${compose[@]}" up -d postgres s3 redis --wait --wait-timeout 90
           printf 'TLS del PostgreSQL temporal (SHOW ssl): '
           "${compose[@]}" exec -T postgres sh -ec 'psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW ssl"'
+          # Prerrequisito de la migración 33, solo en el PostgreSQL temporal del smoke.
+          "${compose[@]}" exec -T postgres sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE ROLE sigd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION"'
           "${compose[@]}" up -d backend frontend --wait --wait-timeout 120
           "${compose[@]}" logs --no-color --timestamps migrator
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 "$backend_url/ready"
