@@ -408,10 +408,9 @@ export class RepositorioMgdAnalytics {
   }
 
   private async ejecutarRefresco(cliente: PoolClient): Promise<void> {
-    for (const vista of VISTAS_REFRESCO) {
-      // Identificador en un literal: no puede provenir de la entrada del usuario.
-      await cliente.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${vista}`);
-    }
+    // SECURITY DEFINER, de argumentos fijos y con search_path seguro. El rol de
+    // ejecución solo recibe EXECUTE, pues PostgreSQL reserva REFRESH al propietario.
+    await cliente.query('SELECT sigd_tra.fn_refrescar_vistas_mgd()');
   }
 
   private async refrescarConCliente(cliente: PoolClient): Promise<ResultadoRefrescoMgd> {

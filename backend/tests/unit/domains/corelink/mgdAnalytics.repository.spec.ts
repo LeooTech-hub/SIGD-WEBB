@@ -33,7 +33,8 @@ describe('RepositorioMgdAnalytics.refrescarVistasMgdSiAntiguas', () => {
     const sello = await repo.refrescarVistasMgdSiAntiguas();
 
     expect(sello).toMatch(/^vacio:vacio$/);
-    expect(consultas.filter((sql) => sql.startsWith('REFRESH MATERIALIZED VIEW CONCURRENTLY'))).toHaveLength(2);
+    expect(consultas.filter((sql) => sql.includes('fn_refrescar_vistas_mgd')).length).toBe(1);
+    expect(consultas.some((sql) => sql.startsWith('REFRESH MATERIALIZED VIEW'))).toBe(false);
     expect(consultas.at(-1)).toContain('pg_advisory_unlock');
   });
 
