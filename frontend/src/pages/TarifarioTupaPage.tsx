@@ -66,7 +66,7 @@ export default function TarifarioTupaPage() {
   }, [busqueda, seccion, tarifario]);
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-5 py-10 sm:px-8">
+    <main className="sigd-tarifario-page mx-auto min-h-[70vh] max-w-7xl px-5 py-10 sm:px-8">
       <header className="mb-8 rounded-3xl bg-gradient-to-br from-slate-950 via-blue-950 to-cyan-900 px-6 py-8 text-white shadow-xl sm:px-10 sm:py-10">
         <p className="text-sm font-bold uppercase tracking-[0.16em] text-cyan-200">IESTP “Suiza” · Transparencia</p>
         <h1 className="mt-3 text-3xl font-black sm:text-4xl">Tarifario institucional TUPA</h1>

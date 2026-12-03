@@ -303,7 +303,7 @@ export default function ValidadorPublicoCvdPage() {
             <div role="alert" className="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
               <p className="font-bold">{error.titulo}</p>
               <p className="mt-1">{error.detalle}</p>
-              <p className="mt-2 text-xs opacity-70">Referencia interna: HTTP {error.codigoEstado}</p>
+              <p className="mt-2 text-xs text-slate-600">Referencia interna: HTTP {error.codigoEstado}</p>
             </div>
           )}
 
