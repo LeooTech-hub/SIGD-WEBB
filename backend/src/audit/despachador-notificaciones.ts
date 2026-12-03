@@ -371,7 +371,7 @@ export class DestinoCorreoTramites {
     if (!tramite?.correo) throw new Error('No se encontró el correo de notificación del solicitante para el evento.');
 
     const registrado = evento.tipo_evento === 'CorreoExpedienteRadicado';
-    const host = (process.env.FRONTEND_PUBLICO_URL?.trim() || 'https://sigd.leotechweb.com').replace(/\/+$/, '');
+    const host = (process.env.FRONTEND_PUBLICO_URL?.trim() || 'https://sigd-web-fronted.vercel.app').replace(/\/+$/, '');
     const urlSeguimiento = `${host}/consulta/${encodeURIComponent(tramite.cut)}`;
     const nombreSolicitante = tramite.nombre_solicitante?.trim() || 'solicitante';
     const nombre = escaparHtml(nombreSolicitante);
