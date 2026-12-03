@@ -1296,14 +1296,15 @@
   border-color: var(--admin-border) !important;
 }
 
-:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+/* Los dos :not() igualan la especificidad de los campos del tema general. */
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   border-color: var(--admin-control-border) !important;
   color: var(--admin-ink) !important;
   background: var(--admin-surface) !important;
   box-shadow: none;
 }
 
-:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):disabled {
+:is(.sigd-app-content .sigd-admin-page, .sigd-admin-page[role="dialog"]) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):disabled {
   background: var(--admin-tint) !important;
 }
 
@@ -1366,6 +1367,7 @@
 ) {
   color: var(--admin-ink);
   background: var(--admin-surface) !important;
+  box-shadow: none;
 }
 
 .sigd-app-content .sigd-admin-page button:hover {
