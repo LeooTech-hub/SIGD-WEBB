@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { Pool } from 'pg';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { obtenerConfiguracionS3 } from '../../config/s3.config.js';
 import {
   NotFoundError,
   ValidationError,
@@ -7,7 +11,11 @@ import {
 
 export interface GeneradorUrlDescarga {
   generarUrlDescarga(bucket: string, key: string): Promise<string>;
+  obtenerSha256(bucket: string, key: string): Promise<string>;
 }
+
+const PDF_MAX_BYTES = 25 * 1024 * 1024;
+const PDF_MAGIC = Buffer.from('%PDF-');
 
 interface DocumentoFirmado {
   cvd: string;
@@ -17,11 +25,46 @@ interface DocumentoFirmado {
   estado: string;
   s3_bucket: string;
   s3_key: string;
+  numero_borrador: string;
+  tipo_resolucion: string;
+  asunto: string;
+  firmado_en: Date | null;
 }
 
 const defaultStorage: GeneradorUrlDescarga = {
   async generarUrlDescarga(bucket: string, key: string) {
-    return `/api/v1/storage/download/${encodeURIComponent(bucket)}/${encodeURIComponent(key)}`;
+    const config = obtenerConfiguracionS3();
+    const cliente = new S3Client({
+      endpoint: config.publicEndpoint,
+      region: config.region,
+      forcePathStyle: config.forcePathStyle,
+      credentials: { accessKeyId: config.accessKey, secretAccessKey: config.secretKey },
+    });
+    try {
+      return await getSignedUrl(cliente, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 900 });
+    } finally {
+      cliente.destroy();
+    }
+  },
+  async obtenerSha256(bucket: string, key: string) {
+    const config = obtenerConfiguracionS3();
+    const cliente = new S3Client({
+      endpoint: config.endpoint,
+      region: config.region,
+      forcePathStyle: config.forcePathStyle,
+      credentials: { accessKeyId: config.accessKey, secretAccessKey: config.secretKey },
+    });
+    try {
+      const respuesta = await cliente.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!respuesta.Body) throw new Error('El almacenamiento devolvió la resolución firmada sin contenido.');
+      const bytes = Buffer.from(await respuesta.Body.transformToByteArray());
+      if (bytes.length < PDF_MAGIC.length || bytes.length > PDF_MAX_BYTES || !bytes.subarray(0, PDF_MAGIC.length).equals(PDF_MAGIC)) {
+        throw new Error('El documento firmado almacenado no es un PDF válido o excede el tamaño permitido.');
+      }
+      return createHash('sha256').update(bytes).digest('hex');
+    } finally {
+      cliente.destroy();
+    }
   },
 };
 
@@ -51,9 +94,14 @@ export function crearVerificadorCvd(
          fecha_sello_tsa,
          estado,
          s3_bucket,
-         s3_key
-       FROM sigd_doc.firma_digital_documento
-       WHERE cvd = $1`,
+         s3_key,
+         r.numero_borrador,
+         r.tipo_resolucion,
+         r.asunto,
+         r.firmado_en
+       FROM sigd_doc.firma_digital_documento f
+       JOIN sigd_doc.resolucion r ON r.documento_adjunto_id = f.documento_id
+       WHERE f.cvd = $1`,
       [cvd],
     );
 
@@ -65,35 +113,34 @@ export function crearVerificadorCvd(
 
     const documento = resultado.rows[0];
     const cvdStr = documento?.cvd ?? cvd;
-    const numeroDocSuffix = cvdStr ? cvdStr.slice(-6) : '000001';
-
-    const s3Bucket = documento?.s3_bucket || 'sigd-docs';
-    const s3Key = documento?.s3_key || `resoluciones/${cvdStr}.pdf`;
-    const descarga_copia_certificada =
-      await storage.generarUrlDescarga(
-        s3Bucket,
-        s3Key,
-      );
-
-    const esValido = documento?.estado === 'FIRMADO_DIGITALMENTE';
-    const fechaEmision = documento?.fecha_sello_tsa
-      ? (typeof documento.fecha_sello_tsa === 'string' ? documento.fecha_sello_tsa : documento.fecha_sello_tsa.toISOString())
-      : new Date().toISOString();
+    const s3Bucket = documento.s3_bucket;
+    const s3Key = documento.s3_key;
+    const hashRegistrado = documento.sha256_firmado?.trim().toLowerCase() ?? '';
+    const hashAlmacenado = documento.estado === 'FIRMADO_DIGITALMENTE' && /^[a-f0-9]{64}$/u.test(hashRegistrado)
+      ? await storage.obtenerSha256(s3Bucket, s3Key)
+      : '';
+    const esValido = documento.estado === 'FIRMADO_DIGITALMENTE'
+      && /^[a-f0-9]{64}$/u.test(hashRegistrado)
+      && hashAlmacenado === hashRegistrado;
+    const descarga_copia_certificada = esValido
+      ? await storage.generarUrlDescarga(s3Bucket, s3Key)
+      : null;
+    const fechaEmision = (documento.firmado_en ?? documento.fecha_sello_tsa).toISOString();
 
     const docMetadata = {
-      numeroDocumento: `RD N.° ${numeroDocSuffix}-2026-DG-IESTP-SUIZA`,
-      tipo: 'RD',
-      asunto: 'Documento Oficial con Firma Digital Verificada - IESTP Suiza',
+      numeroDocumento: documento.numero_borrador,
+      tipo: documento.tipo_resolucion,
+      asunto: documento.asunto,
       fechaEmision,
       firmantes: [
         {
           nombre: documento?.firmante || 'Dirección General IESTP Suiza',
           cargo: 'Director General',
           fechaFirma: fechaEmision,
-          entidadCertificadora: 'RENIEC / PKI Estado Peruano',
+          entidadCertificadora: 'Firma digital validada por Firma Perú',
         },
       ],
-      hashIntegridadSha256: documento?.sha256_firmado || '',
+      hashIntegridadSha256: hashRegistrado,
       urlDescargaAutentica: descarga_copia_certificada,
     };
 
@@ -101,16 +148,19 @@ export function crearVerificadorCvd(
       valido: esValido,
       esValido,
       cvd: documento.cvd,
-      sha256_firmado: documento.sha256_firmado,
+      sha256_firmado: esValido ? hashRegistrado : null,
       firmante: documento.firmante,
       fecha_sello_tsa: documento.fecha_sello_tsa,
       selloTiempoTsa: fechaEmision,
       estado: documento.estado,
+      hashIntegridadVerificado: esValido,
       descarga_copia_certificada,
       documento: esValido ? docMetadata : null,
       mensajeSeguridad: esValido
-        ? 'Documento íntegro y verificado conforme al marco legal D.S. N° 070-2013-PCM.'
-        : 'El documento no cuenta con certificación digital vigente.',
+        ? 'Firma digital validada por Firma Perú y SHA-256 del PDF almacenado verificado conforme al registro institucional.'
+        : documento.estado === 'FIRMADO_DIGITALMENTE'
+          ? 'El SHA-256 del PDF almacenado no coincide con la evidencia de firma; no use esta copia.'
+          : 'El documento no cuenta con certificación digital vigente.',
     });
   };
 }

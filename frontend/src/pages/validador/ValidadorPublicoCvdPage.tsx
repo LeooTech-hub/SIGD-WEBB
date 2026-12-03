@@ -1,18 +1,14 @@
 /**
  * ValidadorPublicoCvdPage — F_ADRIANO / ENT-M04-05 / T-FE-DOC-03.
  * Portal 100% público y anónimo (/validador-cvd): sin login, sin JWT.
- * Máscara guiada CVD-YYYY-RD-XXXXXX-XXXX, escaneo QR con cámara web,
+ * Máscara guiada CVD-YYYY-TIPO-XXXXXX-XXXXXXXXXXXXXXXX, escaneo QR con cámara web,
  * carga de PDF y dictamen formal CvdIntegrityReport (D.S. N° 070-2013-PCM).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import CvdIntegrityReport from "../../components/cvd/CvdIntegrityReport";
-import {
-  CVD_ALTERADO,
-  CVD_VALIDO,
-  useCvdPublicVerification,
-} from "../../hooks/useCvdPublicVerification";
+import { useCvdPublicVerification } from "../../hooks/useCvdPublicVerification";
 import {
   CVD_INPUT_MASK_HINT,
   aplicarMascaraCvd,
@@ -20,11 +16,21 @@ import {
   validarCvd,
 } from "../../utils/cvdValidator";
 
-const PATRON_CVD = /CVD-\d{2,4}-[A-Z]{2,6}-\d{4,6}-[A-F0-9]{4}/;
-
 export default function ValidadorPublicoCvdPage() {
-  const [codigo, setCodigo] = useState("");
-  const [mensaje, setMensaje] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const codigoDesdeUrl = searchParams.get("cvd");
+  const validacionUrl = useMemo(
+    () => codigoDesdeUrl ? validarCvd(codigoDesdeUrl) : null,
+    [codigoDesdeUrl],
+  );
+  const [codigo, setCodigo] = useState(() =>
+    validacionUrl?.valido ? validacionUrl.normalizado : codigoDesdeUrl ?? "",
+  );
+  const [mensaje, setMensaje] = useState<string | null>(() =>
+    validacionUrl && !validacionUrl.valido
+      ? validacionUrl.motivo ?? "El enlace contiene un CVD inválido."
+      : null,
+  );
   const [camaraActiva, setCamaraActiva] = useState(false);
   const [camaraError, setCamaraError] = useState<string | null>(null);
   const { resultado, error, isValidando, verificar, limpiar } =
@@ -33,6 +39,7 @@ export default function ValidadorPublicoCvdPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const escaneoRef = useRef<number | null>(null);
+  const codigoProcesadoDesdeUrlRef = useRef(false);
 
   const detenerCamara = useCallback(() => {
     if (escaneoRef.current) cancelAnimationFrame(escaneoRef.current);
@@ -43,6 +50,12 @@ export default function ValidadorPublicoCvdPage() {
   }, []);
 
   useEffect(() => () => detenerCamara(), [detenerCamara]);
+
+  useEffect(() => {
+    if (codigoProcesadoDesdeUrlRef.current || !validacionUrl?.valido) return;
+    codigoProcesadoDesdeUrlRef.current = true;
+    verificar(validacionUrl.normalizado);
+  }, [validacionUrl, verificar]);
 
   const verificarCodigo = (valor?: string) => {
     const crudo = (valor ?? codigo).trim().toUpperCase();
@@ -64,8 +77,7 @@ export default function ValidadorPublicoCvdPage() {
     const lector = new FileReader();
     lector.onload = () => {
       const texto = String(lector.result ?? "").toUpperCase();
-      const coincidencias = texto.match(PATRON_CVD) ?? extraerCvdDeTexto(texto);
-      const encontrado = Array.isArray(coincidencias) ? coincidencias[0] : coincidencias;
+      const encontrado = extraerCvdDeTexto(texto);
       if (encontrado) {
         setCodigo(encontrado);
         setMensaje(null);
@@ -127,7 +139,7 @@ export default function ValidadorPublicoCvdPage() {
       try {
         if (video.readyState >= 2) {
           const texto = (await detector.detect(video))?.[0]?.rawValue ?? "";
-          const cvd = texto ? (extraerCvdDeTexto(texto) ?? texto.match(PATRON_CVD)?.[0]) : null;
+          const cvd = texto ? extraerCvdDeTexto(texto) : null;
           if (cvd) {
             detenerCamara();
             setCodigo(cvd);
@@ -187,10 +199,10 @@ export default function ValidadorPublicoCvdPage() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") verificarCodigo();
               }}
-              placeholder="CVD-2026-RD-000412-892F"
+              placeholder="CVD-2026-ADMIN-000001-89ABCDEF01234567"
               spellCheck={false}
               autoComplete="off"
-              maxLength={26}
+              maxLength={38}
               aria-describedby="ayuda-cvd"
               aria-invalid={mensaje ? true : undefined}
               className="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-2.5 font-mono text-sm uppercase placeholder:font-sans placeholder:normal-case focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none"
@@ -205,26 +217,10 @@ export default function ValidadorPublicoCvdPage() {
             </button>
           </div>
           <p id="ayuda-cvd" className="mt-1 text-xs text-slate-400">
-            El código está impreso en la estampa lateral marginal del documento físico.
+            Ingrese el CVD mostrado al finalizar la firma o escanee el QR de la resolución.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-400">
-              Ejemplos:
-            </span>
-            {[CVD_VALIDO, CVD_ALTERADO].map((ejemplo) => (
-              <button
-                key={ejemplo}
-                type="button"
-                onClick={() => {
-                  setCodigo(ejemplo);
-                  verificarCodigo(ejemplo);
-                }}
-                className="rounded-full border border-slate-300 px-3 py-1 font-mono text-xs text-slate-600 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
-              >
-                {ejemplo}
-              </button>
-            ))}
             <button
               type="button"
               onClick={camaraActiva ? detenerCamara : iniciarCamara}
@@ -269,8 +265,8 @@ export default function ValidadorPublicoCvdPage() {
             >
               <span aria-hidden="true" className="text-2xl">⬆</span>
               <span>
-                Seleccionar o soltar el documento <b>.PDF</b> — el sistema extraerá automáticamente
-                el CVD de su firma PAdES y lo validará.
+                Seleccionar un <b>.PDF</b> con texto accesible para buscar el CVD. En documentos
+                escaneados o con texto comprimido, escriba el código o escanee el QR.
               </span>
               <input
                 ref={entradaArchivoRef}

@@ -2,8 +2,8 @@ import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import * as QRCode from 'qrcode';
 
 /**
- * Debe ejecutarse ANTES de enviar el PDF a Refirma.
- * Modificar un PDF después de firmarlo puede invalidar PAdES-BES.
+ * Debe ejecutarse antes de enviar el PDF al componente Firma Perú.
+ * Modificar el archivo después de firmarlo invalida la firma PAdES.
  */
 export class CvdStampService {
   constructor(private readonly portalPublico: string) {}
@@ -20,11 +20,10 @@ export class CvdStampService {
     const fuente = await pdf.embedFont(StandardFonts.Helvetica);
 
     const urlPortal = this.portalPublico.replace(/\/$/, '');
-    const urlValidacion =
-      `${urlPortal}/api/v1/validador-cvd/verificar/` +
-      encodeURIComponent(cvd);
+    const urlValidacion = new URL('/validador-cvd', urlPortal);
+    urlValidacion.searchParams.set('cvd', cvd);
 
-    const qrDataUrl = await QRCode.toDataURL(urlValidacion, {
+    const qrDataUrl = await QRCode.toDataURL(urlValidacion.toString(), {
       errorCorrectionLevel: 'H',
       width: 600,
       margin: 1,
@@ -51,7 +50,7 @@ export class CvdStampService {
         opacity: 0.92,
       });
 
-      pagina.drawText(`DOCUMENTO FIRMADO DIGITALMENTE | CVD: ${cvd}`, {
+      pagina.drawText(`CODIGO DE VERIFICACION DIGITAL | CVD: ${cvd}`, {
         x: width - 22,
         y: 20,
         size: 6.5,

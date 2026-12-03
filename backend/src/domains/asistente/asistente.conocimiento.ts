@@ -239,7 +239,7 @@ export const ENTRADAS_CONOCIMIENTO: readonly EntradaConocimiento[] = [
     respuesta:
       'Para verificar la autenticidad de un documento oficial usa el Validador Público CVD del SIGD. ' +
       'Escanea el código QR del documento o ingresa el Código de Verificación Digital (CVD), con formato ' +
-      'CVD-AAAA-TIPO-CORRELATIVO-CHECK (por ejemplo, CVD-2026-RD-000412-892F). El validador muestra el documento, ' +
+      'CVD-AAAA-TIPO-CORRELATIVO-HASH (por ejemplo, CVD-2026-TIT-000412-A1B2C3D4E5F60718). El validador muestra el documento, ' +
       'el firmante, la fecha de expedición y el resultado de integridad (hash SHA-256 y sello de tiempo TSA). ' +
       'Cada consulta queda registrada en la auditoría del sistema.',
     fuentes: [FUENTE_CVD, FUENTE_MGD],

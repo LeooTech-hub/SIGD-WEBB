@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -141,16 +140,10 @@ export function aplicarTransicion(workflow: WorkflowAcademico, comando: Transici
       if (pendientes.length > 0) {
         throw new ConflictError({ code: 'REQUISITOS_PENDIENTES', message: 'No se puede firmar con requisitos pendientes.' });
       }
-      const hashSha256 = crypto.createHash('sha256')
-        .update(`${workflow.idTramite}:${workflow.cut}:${ahora}:${JSON.stringify(workflow.etapas)}`)
-        .digest('hex');
-      workflow.certificado = {
-        hashSha256,
-        cvd: `CVD-${new Date().getUTCFullYear()}-TIT-${String(workflow.idTramite).padStart(6, '0')}-${hashSha256.slice(0, 8).toUpperCase()}`,
-      };
-      etapaActual(workflow).fechaFin = ahora;
-      workflow.estado = 'RESUELTO';
-      break;
+      throw new ConflictError({
+        code: 'FIRMA_DIGITAL_REQUERIDA',
+        message: 'La firma simulada está deshabilitada. Proyecte la resolución oficial y complétela desde la bandeja de firma del director.',
+      });
     }
   }
   return workflow;

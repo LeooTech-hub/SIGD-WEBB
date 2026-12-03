@@ -84,8 +84,8 @@ describe("Suite de Pruebas de Proyector de Resoluciones Directorales (ENT-M04-02
     );
 
     expect(
-      screen.getByRole("heading", { name: /Proyector de Resoluciones Directorales y Actas/i }),
+      screen.getByRole("heading", { name: /Proyectar y enviar resolución a firma/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Módulo 04 · Validez Legal y Firma Digital/i)).toBeInTheDocument();
+    expect(screen.getByText(/DocuCore · Resoluciones/i)).toBeInTheDocument();
   });
 });

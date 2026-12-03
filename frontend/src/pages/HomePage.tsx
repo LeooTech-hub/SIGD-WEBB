@@ -20,12 +20,22 @@ const secciones = [
   {
     titulo: "Flujo y Validez Legal",
     subtitulo: "Firma digital y validez",
-    descripcion: "Firma digital, re-firma, workflow académico y verificación pública de documentos.",
+    descripcion: "Proyección de resoluciones, flujo de expedientes y verificación pública de documentos.",
     ruta: "/flujo-validez-legal",
     icono: FileCheck2,
     destacado: true,
     acento: "violet",
     permisos: ["EXPEDIENTE_LEER", "FIRMA_FIRMAR"],
+  },
+  {
+    titulo: "Bandeja de Firma del Director",
+    subtitulo: "Firma Perú · Sesión institucional",
+    descripcion: "Revisa y firma con certificado digital las resoluciones oficiales enviadas desde un expediente.",
+    ruta: "/flujo-validez-legal/firma",
+    icono: Fingerprint,
+    destacado: true,
+    acento: "violet",
+    permisos: ["FIRMA_FIRMAR"],
   },
   {
     titulo: "Consulta de Trámites",

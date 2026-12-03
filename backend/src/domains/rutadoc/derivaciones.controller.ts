@@ -57,6 +57,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
     permiso: string,
     roles: ReadonlySet<string>,
     exigirArea: boolean,
+    alRegistrar?: (cliente: import('pg').PoolClient, expedienteId: string) => Promise<void>,
   ) => async (req: Request, res: Response, next: NextFunction) => {
     try {
       const expedienteId = String(req.params.id);
@@ -66,6 +67,7 @@ export function crearRouterDerivaciones(pool: Pool): Router {
       try {
         await cliente.query('BEGIN');
         await registrarActuacion(cliente, expedienteId, evento, { motivo }, tipoEvento, exigirArea);
+        if (alRegistrar) await alRegistrar(cliente, expedienteId);
         await cliente.query('COMMIT');
       } catch (error) {
         await cliente.query('ROLLBACK').catch(() => {});
@@ -100,6 +102,49 @@ export function crearRouterDerivaciones(pool: Pool): Router {
   router.post('/:id/enviar-a-firma', crearHandlerTransicion(
     'ENVIAR_A_FIRMA', 'EN_FIRMA', 'ExpedienteEnviadoAFirma',
     'EXPEDIENTE_RESOLVER', ROLES_RESOLVER, true,
+    async (cliente, expedienteId) => {
+      const borrador = await cliente.query<{ resolucion_id: string }>(
+        `SELECT r.resolucion_id
+           FROM sigd_doc.resolucion r
+          WHERE r.expediente_id = $1::uuid
+            AND r.estado = 'BORRADOR_PENDIENTE_FIRMA'
+            AND EXISTS (
+              SELECT 1
+                FROM sigd_doc.documento_adjunto a
+                JOIN sigd_doc.tipo_documento td
+                  ON td.tipo_documental_id = a.tipo_documental_id
+                 AND td.vigente
+                 AND td.exige_firma
+               WHERE a.documento_adjunto_id = r.documento_adjunto_id
+                 AND a.expediente_id = r.expediente_id
+            )
+          ORDER BY r.creado_en DESC
+          LIMIT 1
+          FOR UPDATE OF r`,
+        [expedienteId],
+      );
+      const resolucion = borrador.rows[0];
+      if (!resolucion) {
+        throw new ConflictError({
+          code: 'RESOLUCION_FIRMABLE_REQUERIDA',
+          detail: 'Antes de enviar el expediente a firma debe existir un borrador de resolución y un PDF adjunto cuyo tipo documental exija firma.',
+        });
+      }
+
+      const actualizada = await cliente.query(
+        `UPDATE sigd_doc.resolucion
+            SET estado = 'EN_FIRMA'
+          WHERE resolucion_id = $1
+            AND estado = 'BORRADOR_PENDIENTE_FIRMA'`,
+        [resolucion.resolucion_id],
+      );
+      if (actualizada.rowCount !== 1) {
+        throw new ConflictError({
+          code: 'RESOLUCION_ESTADO_CAMBIADO',
+          detail: 'El borrador de resolución cambió de estado y no puede enviarse a firma.',
+        });
+      }
+    },
   ));
 
   // Endpoint #24 (T-BE-RD-06) - Derivación Documentaria

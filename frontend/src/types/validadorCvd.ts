@@ -1,4 +1,12 @@
-import type { TipoActoAdministrativo } from "./firmaDigital";
+export type TipoActoAdministrativo =
+  | "RD"
+  | "ACTA"
+  | "CERTIFICADO"
+  | "OFICIO"
+  | "CONSTANCIA"
+  | "DIRECTORAL_TITULACION"
+  | "DIRECTORAL_CONVALIDACION"
+  | "DIRECTORAL_ADMINISTRATIVA";
 
 export interface FirmanteValidacion {
   nombre: string;

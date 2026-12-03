@@ -415,7 +415,7 @@ export default function PlantillaResolucionEditor({
                   <p className="font-sans text-[11px] text-slate-600">{resolucion.firmanteCargo}</p>
                   <p className="font-sans text-[10px] text-slate-500">IESTP "Suiza" — Pucallpa</p>
                   <div className="mt-2 inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-[9px] text-slate-600">
-                    <span>[Pendiente de Firma Digital Refirma RENIEC]</span>
+                    <span>[Pendiente de firma digital del director con Firma Perú]</span>
                   </div>
                 </div>
               </div>

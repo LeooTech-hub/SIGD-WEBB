@@ -10,16 +10,6 @@ import { TRANSICIONES_FSM } from "../types/workflowAcademico";
 
 const AHORA = (): string => new Date().toISOString();
 
-function generarHashSha256Demo(origen: string): string {
-  let hash = 0;
-  for (let indice = 0; indice < origen.length; indice += 1) {
-    hash = (hash << 5) - hash + origen.charCodeAt(indice);
-    hash |= 0;
-  }
-  const semilla = (hash >>> 0).toString(16).padStart(8, "0");
-  return Array.from({ length: 8 }, () => semilla).join("").slice(0, 64);
-}
-
 function crearTramiteDemo(
   overrides?: Partial<
     Pick<
@@ -170,11 +160,11 @@ function crearTramiteDemo(
         rolResponsable: "admin",
         plazoSlaDias: 5,
         descripcion:
-          "Firma PAdES-BES con TSA vía Refirma RENIEC, estampa CVD/QR, asiento en libro oficial y registro del título ante MinEdu.",
+          "Firma PAdES con sello de tiempo vía Firma Perú, estampa CVD/QR, asiento en libro oficial y registro del título ante MinEdu.",
         requisitos: [
           {
             idRequisito: 501,
-            descripcion: "Firma digital PAdES-BES con sellado de tiempo TSA",
+            descripcion: "Firma digital PAdES validada por Firma Perú con sello de tiempo TSA",
             cumplido: false,
           },
           {
@@ -437,36 +427,9 @@ export function useWorkflowAcademico(): UseWorkflowAcademicoResultado {
   }, [validarTransicion]);
 
   const firmarDocumento = useCallback(() => {
-    if (!validarTransicion("PARA_FIRMA", "RESUELTO", "El documento no está listo para firma (PARA_FIRMA).")) {
-      return;
-    }
-    // Defensa en profundidad: jamás firmar si algún acta/dictamen quedó pendiente
-    // (evita títulos sin dictamen favorable de jurado).
-    const faltantes = tramite.etapas.flatMap((e) =>
-      e.requisitos.filter((r) => !r.cumplido).map((r) => `${e.nombreEtapa}: ${r.descripcion}`),
-    );
-    if (faltantes.length > 0) {
-      setErrorFsm(
-        `Bloqueo FSM: no se puede firmar. Faltan ${faltantes.length} requisito(s): ${faltantes.slice(0, 3).join("; ")}${faltantes.length > 3 ? "…" : ""}`,
-      );
-      return;
-    }
-    setTramite((actual) => {
-      const posicion = actual.etapas.findIndex(
-        (etapa) => etapa.idEtapa === actual.etapaActualId,
-      );
-      const hash = generarHashSha256Demo(`${actual.idTramite}-${actual.cut}-${AHORA()}`);
-      const cvd = `CVD-2026-TIT-${String(actual.idTramite).padStart(6, "0")}-${hash.slice(0, 4).toUpperCase()}`;
-      return {
-        ...actual,
-        estado: "RESUELTO",
-        certificado: { hashSha256: hash, cvd },
-        etapas: actual.etapas.map((etapa, indice) =>
-          indice === posicion ? { ...etapa, fechaFin: AHORA() } : etapa,
-        ),
-      };
-    });
-  }, [tramite.etapas, validarTransicion]);
+    if (estado !== "PARA_FIRMA") return;
+    setErrorFsm("La firma simulada está deshabilitada. Use la bandeja institucional de firma del director.");
+  }, [estado]);
 
   const anularTramite = useCallback(() => {
     const permitido = estado === "EN_REVISION" || estado === "OBSERVADO";

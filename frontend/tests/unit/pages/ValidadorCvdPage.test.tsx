@@ -21,7 +21,7 @@ import { diasHabilesEntre } from "../../../src/utils/diasHabiles";
 
 const RESULTADO_VALIDO: ValidacionCVDResult = {
   esValido: true,
-  cvd: "CVD-2026-RD-000412-892F",
+  cvd: "CVD-2026-TIT-000412-89ABCDEF01234567",
   documento: {
     numeroDocumento: "RD N.° 0412-2026-DG-IESTP-SUIZA",
     tipo: "RD",
@@ -51,16 +51,16 @@ const RESULTADO_ADULTERADO: ValidacionCVDResult = {
 };
 
 describe("Validador público CVD — ENT-M04-05 (F_ADRIANO)", () => {
-  it("1. acepta un CVD válido con formato CVD-YYYY-RD-XXXXXX-XXXX", () => {
-    const r = validarCvd("CVD-2026-RD-000412-892F");
+  it("1. acepta un CVD válido de resolución directoral", () => {
+    const r = validarCvd("CVD-2026-TIT-000412-89ABCDEF01234567");
     expect(r.valido).toBe(true);
-    expect(r.normalizado).toBe("CVD-2026-RD-000412-892F");
+    expect(r.normalizado).toBe("CVD-2026-TIT-000412-89ABCDEF01234567");
   });
 
   it("2. rechaza un código apócrifo sin formato con mensaje de máscara guiada", () => {
     const r = validarCvd("FAKE-123");
     expect(r.valido).toBe(false);
-    expect(r.motivo).toMatch(/CVD-YYYY-RD-XXXXXX-XXXX/);
+    expect(r.motivo).toMatch(/CVD-YYYY-TIPO-XXXXXX-XXXXXXXXXXXXXXXX/);
   });
 
   it("3. rechaza un CVD con año fuera de rango institucional (posible apócrifo)", () => {
@@ -72,8 +72,8 @@ describe("Validador público CVD — ENT-M04-05 (F_ADRIANO)", () => {
   it("4. la máscara guía el tipeo y el extractor rescata el CVD de un texto QR", () => {
     expect(aplicarMascaraCvd("cvd2026rd000412892f")).toContain("CVD-2026");
     expect(
-      extraerCvdDeTexto("https://validador.suiza.edu.pe/CVD-2026-RD-000412-892F"),
-    ).toBe("CVD-2026-RD-000412-892F");
+      extraerCvdDeTexto("https://sigd-web-fronted.vercel.app/validador-cvd?cvd=CVD-2026-TIT-000412-89ABCDEF01234567"),
+    ).toBe("CVD-2026-TIT-000412-89ABCDEF01234567");
     expect(extraerCvdDeTexto("sin código aquí")).toBeNull();
   });
 

@@ -27,9 +27,9 @@ const MODULOS: TarjetaModulo[] = [
   },
   {
     codigo: "ENT-M04-03",
-    titulo: "Pasarela de Despacho de Firma Digital (Refirma RENIEC)",
+    titulo: "Bandeja de Firma Digital del Director (Firma Perú)",
     descripcion:
-      "Invocación del agente local refirma://, secuencia PAdES-BES + TSA y firma de documentos en lote desde la Secretaría Académica.",
+      "El director revisa una resolución oficial y la firma con su certificado. El SIGD valida la firma PAdES, el DNI y el sello de tiempo antes de registrar el documento.",
     responsables: "Adriano D. Espinoza (R/A) · Mayra (R)",
     ruta: "/flujo-validez-legal/firma",
   },
@@ -37,7 +37,7 @@ const MODULOS: TarjetaModulo[] = [
     codigo: "ENT-M04-04",
     titulo: "Visor Documental y Códigos QR",
     descripcion:
-      "Renderizado de copias auténticas A4 con estampa lateral CVD de 20mm y QR de cotejo (D.S. 070-2013-PCM).",
+      "Consulta el documento firmado y valida su CVD desde el Validador Público.",
     responsables: "Mayra (R)",
     ruta: "/flujo-validez-legal/visor-cvd",
   },

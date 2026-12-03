@@ -1,7 +1,7 @@
 /**
  * CvdIntegrityReport — F_ADRIANO / ENT-M04-05 / T-FE-DOC-04.
  * Dictamen visual de autenticidad CVD con valor probatorio formal:
- * escudo institucional, firma PAdES-BES, titular del certificado RENIEC,
+ * escudo institucional, firma PAdES con sello TSA, titular del certificado,
  * fecha/hora de sellado TSA (RFC 3161) y descarga del documento cotejado.
  */
 import type { ValidacionCVDResult } from "../../types/validadorCvd";
@@ -34,7 +34,7 @@ function descargarDocumentoOriginal(resultado: ValidacionCVDResult) {
     "",
     `CVD verificado            : ${resultado.cvd}`,
     `Dictamen                  : ${resultado.esValido ? "AUTÉNTICO Y VIGENTE" : "NO RECONOCIDO / ADULTERADO"}`,
-    `Estándar de firma         : PAdES-BES`,
+    `Estándar de firma         : PAdES con sello de tiempo (TSA)`,
     `Sellado de tiempo TSA     : ${formatoFechaHora(resultado.selloTiempoTsa)} (RFC 3161, America/Lima)`,
   ];
   if (doc) {
@@ -44,7 +44,7 @@ function descargarDocumentoOriginal(resultado: ValidacionCVDResult) {
       `Asunto                    : ${doc.asunto}`,
       `Fecha de emisión          : ${formatoFechaHora(doc.fechaEmision)}`,
       "",
-      "Titulares del certificado digital (RENIEC / IOFE INDECOPI):",
+      "Titulares del certificado digital:",
       ...doc.firmantes.map(
         (f) => `  • ${f.nombre} — ${f.cargo} — firma: ${formatoFechaHora(f.fechaFirma)} [${f.entidadCertificadora}]`,
       ),
@@ -124,7 +124,7 @@ export default function CvdIntegrityReport({ resultado }: CvdIntegrityReportProp
           <p className="font-mono text-sm opacity-90">CVD {resultado.cvd}</p>
         </div>
         <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-800">
-          ✓ PAdES-BES VERIFICADO
+          ✓ PAdES CON SELLO DE TIEMPO VERIFICADO
         </span>
       </header>
 
@@ -166,7 +166,7 @@ export default function CvdIntegrityReport({ resultado }: CvdIntegrityReportProp
 
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400">
-            Titulares del certificado digital (RENIEC)
+            Titulares del certificado digital
           </h3>
           <ul className="mt-3 space-y-3">
             {documento.firmantes.map((f) => (

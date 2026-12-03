@@ -1,14 +1,13 @@
 /**
  * Validador de Código de Verificación Digital (CVD) — F_ADRIANO / ENT-M04-05.
- * Formato canónico: CVD-YYYY-RD-XXXXXX-XXXX
- * Ejemplo válido: CVD-2026-RD-000412-892F
+ * Formato canónico: CVD-YYYY-TIPO-XXXXXX-XXXXXXXXXXXXXXXX
  * Marco: D.S. N° 070-2013-PCM (representación impresa de documento electrónico).
  */
 
 export const CVD_PATTERN =
-  /^CVD-(19|20)\d{2}-[A-Z]{2,6}-\d{6}-[A-F0-9]{4}$/;
+  /^(?:CVD-(?:19|20)\d{2}-(?:TIT|CONV|ADMIN)-\d{6}-[A-F0-9]{16}|CVD-(?:19|20)\d{2}-[A-Z]{2,6}-\d{6}-[A-F0-9]{4}|CVD-(?:19|20)\d{2}-[A-F0-9]{16})$/;
 
-export const CVD_INPUT_MASK_HINT = "CVD-YYYY-RD-XXXXXX-XXXX";
+export const CVD_INPUT_MASK_HINT = "CVD-YYYY-TIPO-XXXXXX-XXXXXXXXXXXXXXXX";
 
 export interface CvdValidation {
   valido: boolean;
@@ -26,16 +25,18 @@ export function normalizarCvd(raw: string): string {
  * Mantiene prefijo CVD-, año 4 dígitos, tipo acto, correlativo y sufijo hex.
  */
 export function aplicarMascaraCvd(raw: string): string {
+  const legado = raw.trim().toUpperCase();
+  if (/^CVD-(?:19|20)\d{2}-[A-F0-9]{0,16}$/.test(legado)) return legado;
   const limpio = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
   // Quita el prefijo CVD si el usuario lo tecleó para reconstruirlo
   const sinPrefijo = limpio.startsWith("CVD") ? limpio.slice(3) : limpio;
   const anio = sinPrefijo.slice(0, 4).replace(/[^0-9]/g, "");
   let resto = sinPrefijo.slice(4).replace(/[^A-Z0-9]/g, "");
-  const tipo = resto.replace(/[^A-Z]/g, "").slice(0, 6);
+  const tipo = resto.match(/^[A-Z]{1,6}/)?.[0] ?? "";
   resto = resto.slice(tipo.length);
   const correlativo = resto.replace(/[^0-9]/g, "").slice(0, 6);
   resto = resto.slice(correlativo.length);
-  const sufijo = resto.replace(/[^A-F0-9]/g, "").slice(0, 4);
+  const sufijo = resto.replace(/[^A-F0-9]/g, "").slice(0, 16);
 
   let out = "CVD";
   if (anio) out += `-${anio}`;
@@ -44,14 +45,14 @@ export function aplicarMascaraCvd(raw: string): string {
   else if (sinPrefijo.length > 4) out += "-";
   if (correlativo) out += `-${correlativo}`;
   if (sufijo) out += `-${sufijo}`;
-  return out.slice(0, 24);
+  return out.slice(0, 38);
 }
 
 /** Extrae el primer CVD embebido en un texto (útil para QR escaneado o PDF). */
 export function extraerCvdDeTexto(texto: string): string | null {
   const match = texto
     .toUpperCase()
-    .match(/CVD-(?:19|20)\d{2}-[A-Z]{2,6}-\d{6}-[A-F0-9]{4}/);
+    .match(/CVD-(?:(?:19|20)\d{2}-(?:TIT|CONV|ADMIN)-\d{6}-[A-F0-9]{16}|(?:19|20)\d{2}-[A-Z]{2,6}-\d{6}-[A-F0-9]{4}|(?:19|20)\d{2}-[A-F0-9]{16})/);
   return match ? match[0] : null;
 }
 
@@ -64,7 +65,7 @@ export function validarCvd(raw: string): CvdValidation {
     return {
       valido: false,
       normalizado,
-      motivo: `Formato inválido. Use la máscara ${CVD_INPUT_MASK_HINT} (ej. CVD-2026-RD-000412-892F).`,
+      motivo: `Formato inválido. Use la máscara ${CVD_INPUT_MASK_HINT}.`,
     };
   }
   const anio = Number(normalizado.split("-")[1]);
