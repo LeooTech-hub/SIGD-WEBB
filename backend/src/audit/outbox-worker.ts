@@ -21,6 +21,7 @@ export interface DespachadorEvento {
 
 export interface ConfiguracionWorker {
   lote?: number;
+  canal?: 'todos' | 'principal' | 'correo';
   maxIntentos?: number;
   backoffBaseMs?: number;
   backoffTechoMs?: number;
@@ -31,6 +32,7 @@ export class OutboxWorker {
   private readonly pool: Pool;
   private readonly despachador: DespachadorEvento;
   private readonly lote: number;
+  private readonly canal: 'todos' | 'principal' | 'correo';
   private readonly maxIntentos: number;
   private readonly backoffBaseMs: number;
   private readonly backoffTechoMs: number;
@@ -41,6 +43,7 @@ export class OutboxWorker {
     this.pool = pool;
     this.despachador = despachador;
     this.lote = config.lote ?? 100;
+    this.canal = config.canal ?? 'principal';
     this.maxIntentos = config.maxIntentos ?? 5;
     this.backoffBaseMs = config.backoffBaseMs ?? 1000;
     this.backoffTechoMs = config.backoffTechoMs ?? 300_000;
@@ -90,10 +93,13 @@ export class OutboxWorker {
         `SELECT id_evento, correlation_id, agregado, tipo_evento, payload, intentos
            FROM sigd_audit.evento_outbox
           WHERE estado = 'PENDIENTE'
+            AND ($2::text = 'todos'
+                 OR ($2::text = 'correo' AND tipo_evento LIKE 'CorreoExpediente%')
+                 OR ($2::text = 'principal' AND tipo_evento NOT LIKE 'CorreoExpediente%'))
           ORDER BY creado_en
           LIMIT $1
             FOR UPDATE SKIP LOCKED`,
-        [this.lote],
+        [this.lote, this.canal],
       );
 
       for (const fila of origen.rows) {

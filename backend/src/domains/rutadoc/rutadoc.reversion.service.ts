@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { insertarEvento } from '../../audit/evento-outbox.repository.js';
 import { AppError } from '../../shared/domain/errors/app-error.js';
 import { ConflictError } from '../../shared/domain/errors/conflict-error.js';
 import { ForbiddenError } from '../../shared/domain/errors/forbidden-error.js';
@@ -91,6 +92,12 @@ export class ServicioReversionRutaDoc {
         objetivo, usuarioOperadorId: actor.id, motivo: comando.motivo,
         claveIdempotencia: comando.claveIdempotencia, huellaComando: huella,
         correlationId, compensacionFolios: folios,
+      });
+      await insertarEvento(cliente, {
+        correlationId,
+        agregado: 'Expediente',
+        tipo_evento: 'ExpedienteEstadoRevertido',
+        payload: { identidad: { expediente_id: expedienteId, movimiento_id: creada.id_movimiento } },
       });
       if (!folios.referencia) throw new Error('La solicitud de folios carece de referencia.');
       await this.folioPort.solicitar(cliente, {

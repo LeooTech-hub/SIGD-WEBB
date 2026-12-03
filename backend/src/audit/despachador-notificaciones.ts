@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { EVENTO_CASILLA, type BusSse } from '../modules/corelink/sseStream.service.js';
 import type { BridgeNotificacion } from '../core/realtime/bridge-notificacion.js';
-import { enviarCorreoNotificacionTramite } from '../core/notifications/email.service.js';
+import { ResendMailer, type CorreoResend } from './resend-mailer.js';
 import type { DespachadorEvento, EventoPendiente } from './outbox-worker.js';
 
 const EVENTOS_DIRECTOS = new Set([
@@ -288,169 +288,102 @@ export class DestinoCasilla {
   }
 }
 
-const EVENTOS_CORREO_RUTADOC = new Set([
-  'ExpedienteRadicado',
-  'ExpedienteCalificacionIniciada',
-  'ExpedienteDerivado',
-  'ExpedienteDerivacionRecibida',
-  'ExpedienteRevisionIniciada',
-  'ExpedienteEnviadoAFirma',
-  'ExpedienteObservado',
-  'ExpedienteSubsanado',
-  'ExpedienteAtendido',
-  'ExpedienteArchivado',
-]);
+const identidadExpediente = z.object({
+  identidad: z.object({
+    expediente_id: z.guid(),
+    movimiento_id: z.guid(),
+  }),
+});
 
-async function notificarCorreoRutaDoc(pool: Pool, evento: EventoPendiente): Promise<void> {
-  if (!EVENTOS_CORREO_RUTADOC.has(evento.tipo_evento)) return;
-  const identidad = evento.payload?.identidad as { expediente_id?: string } | undefined;
-  const expedienteId = identidad?.expediente_id;
-  if (!expedienteId || !/^[0-9a-f-]{36}$/i.test(expedienteId)) return;
+interface FilaCorreoTramite {
+  cut: string;
+  correo: string | null;
+  nombre_solicitante: string | null;
+  asunto: string;
+  estado_nuevo: string;
+  secuencia: string;
+  fecha_hora: Date | string;
+}
 
-  const datosEsp = (evento.payload?.datos_especificos ?? {}) as {
-    areaId?: string;
-    motivo?: string;
-    resultado_resumen?: string;
-  };
-  const contexto = evento.payload?.contexto as { area_origen_id?: string } | undefined;
-  const areaEventoId = datosEsp.areaId ?? contexto?.area_origen_id;
+function escaparHtml(valor: string): string {
+  return valor.replace(/[&<>"']/g, (caracter) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[caracter]!);
+}
 
-  const { rows } = await pool.query<{
-    codigo_expediente: string;
-    correo_notificacion: string | null;
-    nombre_solicitante: string | null;
-    tipo_tramite: string | null;
-    area_destino_nombre: string | null;
-    correo_cuenta: string | null;
-  }>(
-    `SELECT e.codigo_expediente,
-            e.correo_notificacion,
-            e.nombre_solicitante,
-            t.nombre AS tipo_tramite,
-            a.nombre AS area_destino_nombre,
-            c.correo AS correo_cuenta
-       FROM sigd_tra.expediente e
-       LEFT JOIN sigd_doc.tipo_tramite_tupa t ON t.tipo_tramite_id = e.tipo_tramite_id
-       LEFT JOIN sigd_org.area a ON a.area_id = COALESCE($2::uuid, e.area_destino_id)
-       LEFT JOIN sigd_auth.cuenta_usuario c ON c.id_persona = e.solicitante_id AND c.activo = TRUE
-      WHERE e.expediente_id = $1::uuid
-      LIMIT 1`,
-    [expedienteId, areaEventoId && /^[0-9a-f-]{36}$/i.test(areaEventoId) ? areaEventoId : null],
-  );
-  const info = rows[0];
-  if (!info) return;
+export class DestinoCorreoTramites {
+  constructor(private readonly mailer: Pick<ResendMailer, 'send'> = new ResendMailer()) {}
 
-  const correoPrincipal = info.correo_notificacion || info.correo_cuenta;
-  if (!correoPrincipal) return;
+  async enviar(evento: EventoPendiente, cliente: PoolClient): Promise<boolean> {
+    if (evento.agregado !== 'Expediente' || !evento.tipo_evento.startsWith('CorreoExpediente')) return false;
+    const identidad = identidadExpediente.safeParse(evento.payload);
+    if (!identidad.success) throw new Error('El evento del expediente carece de IDs válidos para notificar por correo.');
 
-  const areaTexto = info.area_destino_nombre ?? 'Área correspondiente';
+    const { rows } = await cliente.query<FilaCorreoTramite>(
+      `WITH movimientos AS (
+         SELECT expediente_id, id_movimiento, estado_nuevo, secuencia, fecha_hora
+           FROM sigd_rut.movimiento_tramite
+         UNION ALL
+         SELECT expediente_id, id_movimiento, estado_nuevo, secuencia, fecha_hora
+           FROM sigd_rut.movimiento_compensatorio
+       )
+       SELECT e.codigo_expediente AS cut, e.correo_notificacion AS correo,
+              e.nombre_solicitante, d.asunto, m.estado_nuevo, m.secuencia, m.fecha_hora
+         FROM sigd_tra.expediente e
+         JOIN sigd_doc.expediente d USING (expediente_id)
+         JOIN movimientos m ON m.expediente_id = e.expediente_id AND m.id_movimiento = $2::uuid
+        WHERE e.expediente_id = $1::uuid`,
+      [identidad.data.identidad.expediente_id, identidad.data.identidad.movimiento_id],
+    );
+    const tramite = rows[0];
+    if (!tramite?.correo) throw new Error('No se encontró el correo de notificación del solicitante para el evento.');
 
-  const configPorEvento: Record<string, {
-    asunto: string;
-    tituloEtapa: string;
-    mensajePrincipal: string;
-    porcentajeAvance: number;
-    detalle?: string | null;
-  }> = {
-    ExpedienteRadicado: {
-      asunto: 'Tu documentación ya está en proceso',
-      tituloEtapa: 'Documentación en proceso',
-      mensajePrincipal:
-        'Su expediente ha sido registrado correctamente y su documentación ya se encuentra en proceso de atención.',
-      porcentajeAvance: 25,
-      detalle: null,
-    },
-    ExpedienteCalificacionIniciada: {
-      asunto: 'Comenzó la calificación de tu expediente',
-      tituloEtapa: 'Calificación de requisitos',
-      mensajePrincipal: 'La institución inició la calificación de los requisitos presentados.',
-      porcentajeAvance: 40,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteDerivado: {
-      asunto: `Tu trámite pasó al área: ${areaTexto}`,
-      tituloEtapa: 'Pase de área registrado',
-      mensajePrincipal: `Su documentación pasó al área de ${areaTexto} para continuar con su trámite.`,
-      porcentajeAvance: 55,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteDerivacionRecibida: {
-      asunto: 'El área responsable recibió tu expediente',
-      tituloEtapa: 'Revisión en el área de destino',
-      mensajePrincipal: `El área de ${areaTexto} recibió el expediente y continuará con su revisión.`,
-      porcentajeAvance: 70,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteRevisionIniciada: {
-      asunto: 'Comenzó la revisión de tu expediente',
-      tituloEtapa: 'Revisión del expediente',
-      mensajePrincipal: 'La institución inició la revisión del expediente.',
-      porcentajeAvance: 75,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteEnviadoAFirma: {
-      asunto: 'Tu expediente pasó a firma institucional',
-      tituloEtapa: 'Pendiente de firma institucional',
-      mensajePrincipal: 'El expediente está en la etapa de firma institucional. La resolución aún no está emitida.',
-      porcentajeAvance: 90,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteObservado: {
-      asunto: 'Expediente observado — Requiere subsanación',
-      tituloEtapa: 'Trámite observado',
-      mensajePrincipal: 'Su expediente presenta una observación que debe ser subsanada para continuar.',
-      porcentajeAvance: 45,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteSubsanado: {
-      asunto: 'Subsanación recibida — Documentación en proceso',
-      tituloEtapa: 'Subsanación registrada',
-      mensajePrincipal: 'Se recibió su subsanación y su documentación continúa en proceso de revisión.',
-      porcentajeAvance: 65,
-      detalle: datosEsp.motivo ?? null,
-    },
-    ExpedienteAtendido: {
-      asunto: '¡Tu documentación ya fue realizada al 100%!',
-      tituloEtapa: 'Documentación realizada al 100%',
-      mensajePrincipal:
-        'Le informamos que su documentación ya fue realizada al 100% y su expediente ha sido atendido.',
-      porcentajeAvance: 100,
-      detalle: datosEsp.resultado_resumen ?? null,
-    },
-    ExpedienteArchivado: {
-      asunto: '¡Tu documentación ya fue realizada al 100%! (Finalizado)',
-      tituloEtapa: 'Trámite finalizado al 100%',
-      mensajePrincipal:
-        'Tu documentación ya fue realizada al 100% y el expediente quedó concluido y archivado formalmente.',
-      porcentajeAvance: 100,
-      detalle: null,
-    },
-  };
+    const registrado = evento.tipo_evento === 'CorreoExpedienteRadicado';
+    const host = (process.env.FRONTEND_PUBLICO_URL?.trim() || 'https://sigd.leotechweb.com').replace(/\/+$/, '');
+    const urlSeguimiento = `${host}/consulta/${encodeURIComponent(tramite.cut)}`;
+    const nombreSolicitante = tramite.nombre_solicitante?.trim() || 'solicitante';
+    const nombre = escaparHtml(nombreSolicitante);
+    const cut = escaparHtml(tramite.cut);
+    const asuntoTramite = escaparHtml(tramite.asunto);
+    const estado = escaparHtml(tramite.estado_nuevo);
+    const fechaMovimiento = new Date(tramite.fecha_hora);
+    const fechaMovimientoTexto = Number.isNaN(fechaMovimiento.getTime())
+      ? ''
+      : fechaMovimiento.toLocaleString('es-PE', { timeZone: 'America/Lima' });
+    const detalleMovimiento = `Movimiento ${tramite.secuencia}${fechaMovimientoTexto ? ` · ${fechaMovimientoTexto}` : ''}`;
+    const titulo = registrado ? 'Hemos recibido tu trámite' : 'Actualización del estado de tu trámite';
+    const subject = registrado
+      ? `Trámite recibido ${tramite.cut}`
+      : `Actualización de trámite ${tramite.cut}: ${tramite.estado_nuevo}`;
+    const text = [
+      `Hola ${nombreSolicitante},`,
+      registrado ? 'Hemos recibido tu trámite.' : 'El estado de tu trámite fue actualizado.',
+      `CUT: ${tramite.cut}`,
+      `Asunto: ${tramite.asunto}`,
+      `Estado: ${tramite.estado_nuevo}`,
+      detalleMovimiento,
+      `Consulta el seguimiento en: ${urlSeguimiento}`,
+    ].join('\n');
+    const correo: CorreoResend = {
+      to: tramite.correo,
+      cc: process.env.NOTIFY_ING_EMAIL?.trim() || undefined,
+      subject,
+      text,
+      html: `<p>Hola ${nombre},</p><p>${titulo}.</p><p><strong>CUT:</strong> ${cut}<br><strong>Asunto:</strong> ${asuntoTramite}<br><strong>Estado:</strong> ${estado}<br><strong>Actuación:</strong> ${escaparHtml(detalleMovimiento)}</p><p><a href="${escaparHtml(urlSeguimiento)}">Consultar el seguimiento del trámite</a></p>`,
+      idempotencyKey: `evento/${evento.id_evento}`,
+    };
 
-  const plantilla = configPorEvento[evento.tipo_evento];
-  if (!plantilla) return;
-
-  await enviarCorreoNotificacionTramite({
-    cut: info.codigo_expediente,
-    correoDestinatario: correoPrincipal,
-    correosAdicionales: [info.correo_cuenta],
-    asunto: plantilla.asunto,
-    tituloEtapa: plantilla.tituloEtapa,
-    mensajePrincipal: plantilla.mensajePrincipal,
-    porcentajeAvance: plantilla.porcentajeAvance,
-    nombreSolicitante: info.nombre_solicitante,
-    tipoTramite: info.tipo_tramite,
-    areaActual: areaTexto,
-    detalle: plantilla.detalle,
-  });
+    return this.mailer.send(correo);
+  }
 }
 
 export function crearDespachadorPorDefecto(
   bus: BusSse,
   bridge?: BridgeNotificacion | null,
-  pool?: Pool | null,
+  mailer?: Pick<ResendMailer, 'send'>,
 ): DespachadorEvento {
   const casilla = new DestinoCasilla();
+  const correoTramites = new DestinoCorreoTramites(mailer);
   const publicar = async (tipo: string, datos: Record<string, unknown>) => {
     bus.emitirEvento(tipo, datos);
     await bridge?.publicar(tipo, datos);
@@ -458,6 +391,10 @@ export function crearDespachadorPorDefecto(
 
   return {
     async despachar(evento, cliente) {
+      if (evento.agregado === 'Expediente' && evento.tipo_evento.startsWith('CorreoExpediente')) {
+        await correoTramites.enviar(evento, cliente);
+        return async () => undefined;
+      }
       const deposito = await casilla.depositar(evento, cliente);
       const metadata = { idEvento: evento.id_evento, correlationId: evento.correlation_id };
       return async () => {
@@ -469,13 +406,6 @@ export function crearDespachadorPorDefecto(
           avisos.push(publicar(evento.tipo_evento, {
             ...evento.payload, ...metadata, tipoEvento: evento.tipo_evento,
           }));
-        }
-        if (pool) {
-          avisos.push(
-            notificarCorreoRutaDoc(pool, evento).catch((err) => {
-              console.error('[OUTBOX][EMAIL] Error al enviar correo post-commit:', err);
-            }),
-          );
         }
         const resultados = await Promise.allSettled(avisos);
         for (const resultado of resultados) {

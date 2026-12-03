@@ -35,8 +35,29 @@ Variables necesarias para que la API responda en producción:
 - `REDIS_URL`: Redis administrado para sesiones efímeras de firma.
 - `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`: almacenamiento externo compatible con S3.
 - `REFIRMA_WEBHOOK_SECRET`: solo si se habilita el flujo de callback de Refirma.
+- `HOST_PUBLICO=https://sigd.iestp-suiza.edu.pe`: host de callbacks públicos del backend.
 
 No se deben copiar valores ficticios de los archivos `.env.example` a Vercel. Las migraciones no se ejecutan al iniciar la función: se aplican manualmente y una sola vez con `MIGRATOR_DATABASE_URL` después de crear la base de datos.
+
+## Notificaciones por correo desde un worker persistente
+
+La función Express de Vercel no ejecuta el poller del Outbox. El endpoint encola las radicaciones y cambios de estado en PostgreSQL, pero esos eventos solo se procesan si se despliega un worker de larga ejecución fuera de Vercel, conectado a la misma base de datos.
+
+El repositorio incluye dos consumidores Docker separados. Para actualizar una instalación existente, detén primero los workers/pollers antiguos (podrían marcar los nuevos eventos de correo como procesados sin enviarlos); luego aplica las migraciones y reemplázalos por los consumidores actualizados antes de desplegar la API que empieza a duplicar eventos para correo.
+
+En ese host, prepara una cuenta de PostgreSQL miembro del rol `sigd_worker`, configura las variables de ejecución y aplica las migraciones `27_sigd_auth_casilla_outbox.sql` y `35_sigd_worker_correo_tramites.sql`. Después despliega los dos consumidores:
+
+```sh
+docker compose -f docker-compose.prod.yml --profile outbox up --build outbox-worker outbox-email-worker
+```
+
+Configura en ese host `OUTBOX_DATABASE_URL`, `RESEND_API_KEY`, `RESEND_FROM`, `FRONTEND_PUBLICO_URL=https://sigd.leotechweb.com` (dominio público del frontend) y, si el ingeniero debe recibir copia, `NOTIFY_ING_EMAIL`. `OUTBOX_DATABASE_URL` es obligatorio y debe usar una cuenta de conexión dedicada miembro de `sigd_worker`; la migración 35 otorga solo los permisos de lectura que Casilla y el correo requieren. La cuenta de conexión no debe ser `sigd_app`. `RESEND_FROM` debe ser una dirección de un dominio verificado en Resend. La dirección de prueba `onboarding@resend.dev` sirve para pruebas limitadas y no para enviar a todos los solicitantes. La clave que aparece en las variables compartidas de Vercel no se transfiere a un contenedor externo: agrega la misma clave como secreto en el host del worker. No la guardes en el repositorio ni en el frontend.
+
+Compose arranca un worker para Casilla/SSE y otro limitado a los correos (lote 1), para que una caída de Resend no detenga los otros avisos. Si el API serverless de Vercel sigue siendo el backend principal, los eventos en tiempo real SSE requieren además un servidor/bridge persistente con clientes conectados.
+
+Los errores de Resend se registran en el proceso externo, no en Vercel. En Docker se consultan con `docker compose -f docker-compose.prod.yml logs -f outbox-email-worker`; el detalle de rechazo del proveedor se puede verificar en la sección Emails/Logs de Resend.
+
+Resend conserva las claves de idempotencia durante 24 horas. Los reintentos automáticos configurados quedan dentro de esa ventana; si un evento `FALLIDO` se reencola manualmente después de 24 horas, podría enviarse un duplicado.
 
 ## Importación en Vercel
 

@@ -7,19 +7,29 @@ import { crearPool } from './database.js';
 import { construirApp } from './create-app.js';
 import { API_PREFIX } from './config/rutas.js';
 import { BusSse, HEARTBEAT_SEGUNDOS } from './modules/corelink/sseStream.service.js';
-import { assertMigrationsDisabledOnBoot, requireDatabaseUrl } from './config/runtime-safety.js';
+import { assertMigrationsDisabledOnBoot, requireDatabaseUrl, requireOutboxDatabaseUrl } from './config/runtime-safety.js';
 import { OutboxWorker } from './audit/outbox-worker.js';
 import { crearDespachadorPorDefecto } from './audit/despachador-notificaciones.js';
+import { validarConfiguracionResend } from './audit/resend-mailer.js';
 import { BridgeNotificacion } from './core/realtime/bridge-notificacion.js';
 import { iniciarRefrescoMgd } from './domains/corelink/mgdRefresh.worker.js';
 
 assertMigrationsDisabledOnBoot(process.env);
 const databaseUrl = requireDatabaseUrl(process.env);
+const canalOutbox = process.env.OUTBOX_CANAL ?? 'principal';
+if (!['todos', 'principal', 'correo'].includes(canalOutbox)) {
+  throw new Error('OUTBOX_CANAL debe ser todos, principal o correo.');
+}
+if (process.env.NODE_ENV === 'production' && canalOutbox === 'todos') {
+  throw new Error('En producción OUTBOX_CANAL debe separar principal y correo.');
+}
+if (canalOutbox !== 'principal') validarConfiguracionResend(process.env);
 const port = Number(process.env.PORT ?? 3000);
 
 const pool = crearPool(databaseUrl);
 // En despliegues con roles separados, el outbox usa su propia conexión a la misma base.
-const outboxDatabaseUrl = process.env.OUTBOX_DATABASE_URL?.trim() || databaseUrl;
+const outboxDatabaseUrl = process.env.OUTBOX_DATABASE_URL?.trim()
+  || (process.env.NODE_ENV === 'production' ? requireOutboxDatabaseUrl() : databaseUrl);
 const outboxPool = outboxDatabaseUrl === databaseUrl ? pool : crearPool(outboxDatabaseUrl);
 const busSse = new BusSse();
 
@@ -46,8 +56,10 @@ await bridge.iniciar();
 
 const outboxWorker = new OutboxWorker(
   outboxPool,
-  crearDespachadorPorDefecto(busSse, bridge, outboxPool),
+  crearDespachadorPorDefecto(busSse, bridge),
   {
+    canal: canalOutbox as 'todos' | 'principal' | 'correo',
+    lote: canalOutbox === 'principal' ? Number(process.env.OUTBOX_LOTE ?? 100) : 1,
     backoffBaseMs: Number(process.env.OUTBOX_BACKOFF_BASE_MS ?? 1000),
     backoffTechoMs: Number(process.env.OUTBOX_BACKOFF_TECHO_MS ?? 300_000),
     intervaloPollMs: Number(

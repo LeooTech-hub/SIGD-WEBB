@@ -88,8 +88,11 @@ describe('Actuaciones RutaDoc sobre el contrato 06', () => {
       ? registrarActuacion(cliente, id, 'OBSERVACION', datos, tipo)
       : atenderExpediente(cliente, id, datos));
 
-    expect(query.mock.lastCall?.[0]).toContain('evento_outbox');
-    const params = query.mock.lastCall?.[1];
+    const eventoOriginal = query.mock.calls.find(([, params]) => params?.[2] === tipo);
+    const eventoCorreo = query.mock.calls.find(([, params]) => params?.[2] === `Correo${tipo}`);
+    expect(eventoOriginal?.[0]).toContain('evento_outbox');
+    expect(eventoCorreo?.[0]).toContain('evento_outbox');
+    const params = eventoOriginal?.[1];
     expect(params[2]).toBe(tipo);
     expect(JSON.parse(params[3])).toEqual({
       destinatario_usuario_id: destinatario,

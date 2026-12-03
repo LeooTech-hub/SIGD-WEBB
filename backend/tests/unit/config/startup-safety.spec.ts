@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   assertMigrationsDisabledOnBoot,
   requireDatabaseUrl,
+  requireOutboxDatabaseUrl,
   requireMigratorDatabaseUrl,
 } from '../../../src/config/runtime-safety.js';
 import { ejecutarMigracionesConAutorizacion } from '../../../src/db/migration-command.js';
@@ -14,6 +15,12 @@ describe('seguridad de configuración de arranque', () => {
     expect(() => requireDatabaseUrl({ DATABASE_URL: '   ' })).toThrow('DATABASE_URL');
     expect(requireDatabaseUrl({ DATABASE_URL: 'postgres://sigd_app@db/sigd' }))
       .toBe('postgres://sigd_app@db/sigd');
+  });
+
+  it('exige OUTBOX_DATABASE_URL separada para el consumidor', () => {
+    expect(() => requireOutboxDatabaseUrl({})).toThrow('OUTBOX_DATABASE_URL');
+    expect(requireOutboxDatabaseUrl({ OUTBOX_DATABASE_URL: 'postgres://sigd_worker_login@db/sigd' }))
+      .toBe('postgres://sigd_worker_login@db/sigd');
   });
 
   it('mantiene deshabilitadas las migraciones de arranque por defecto', () => {

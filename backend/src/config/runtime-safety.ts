@@ -13,6 +13,11 @@ export function requireDatabaseUrl(env: Environment = process.env): string {
   return requiredEnvironmentValue('DATABASE_URL', env);
 }
 
+/** URL dedicada del consumidor Outbox; debe pertenecer a una cuenta miembro de sigd_worker. */
+export function requireOutboxDatabaseUrl(env: Environment = process.env): string {
+  return requiredEnvironmentValue('OUTBOX_DATABASE_URL', env);
+}
+
 /** URL exclusiva del proceso de migraciones; nunca se inyecta al backend normal. */
 export function requireMigratorDatabaseUrl(env: Environment = process.env): string {
   return requiredEnvironmentValue('MIGRATOR_DATABASE_URL', env);
