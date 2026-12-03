@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import FirmaPeruConnectorModal from '../../components/firma/FirmaPeruConnectorModal';
 import { apiClient } from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
+import { ApiHttpError } from '../../types/api';
 import type {
   ColaFirmaPendientes,
   DocumentoPendienteFirma,
@@ -26,6 +27,29 @@ function fechaCorta(fecha: string): string {
     : new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'America/Lima' }).format(date);
 }
 
+function mensajeErrorBandeja(causa: unknown): string {
+  if (!(causa instanceof ApiHttpError)) {
+    return 'No se pudo conectar con la API para consultar las resoluciones pendientes.';
+  }
+
+  const codigo = causa.problemDetails.code;
+  if (causa.status === 401) {
+    return 'La API no aceptó la sesión del director. Cierra sesión e inicia sesión nuevamente.';
+  }
+  if (causa.status === 403) {
+    return `La API denegó el acceso a la bandeja: ${causa.message} (${codigo}).`;
+  }
+  if (causa.status === 404) {
+    return `El backend desplegado no encontró la ruta de la bandeja (${codigo}).`;
+  }
+
+  const referencia = causa.correlationId ? ` Referencia: ${causa.correlationId}.` : '';
+  if (causa.status >= 500) {
+    return `El backend no pudo consultar las resoluciones (HTTP ${causa.status}, ${codigo}).${referencia}`;
+  }
+  return `La consulta de resoluciones fue rechazada: ${causa.message} (${codigo}).`;
+}
+
 export default function PasarelaFirmaPage() {
   const usuario = useAuthStore((state) => state.usuario);
   const [cola, setCola] = useState<DocumentoPendienteFirma[]>([]);
@@ -33,6 +57,7 @@ export default function PasarelaFirmaPage() {
   const [documentoActivo, setDocumentoActivo] = useState<DocumentoPendienteFirma | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const [errorBandeja, setErrorBandeja] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [versionBandeja, setVersionBandeja] = useState(0);
 
@@ -44,8 +69,14 @@ export default function PasarelaFirmaPage() {
         apiClient.get<EstadoFirmaPeru>('/api/v1/firma/peru/estado'),
       ]);
       if (!vigente) return;
-      if (colaResult.status === 'fulfilled') setCola(colaResult.value.data.documentos);
-      else setError('No se pudo cargar la bandeja de resoluciones. Verifique su sesión y permisos de firma.');
+      if (colaResult.status === 'fulfilled') {
+        setCola(colaResult.value.data.documentos);
+        setErrorBandeja(false);
+      } else {
+        setCola([]);
+        setErrorBandeja(true);
+        setError(mensajeErrorBandeja(colaResult.reason));
+      }
       if (estadoResult.status === 'fulfilled') setEstadoFirma(estadoResult.value.data);
       else if (colaResult.status === 'fulfilled') setError('No se pudo consultar la disponibilidad de Firma Perú.');
       setCargando(false);
@@ -57,6 +88,7 @@ export default function PasarelaFirmaPage() {
   const cargarBandeja = useCallback(() => {
     setCargando(true);
     setError('');
+    setErrorBandeja(false);
     setVersionBandeja((version) => version + 1);
   }, []);
 
@@ -112,6 +144,11 @@ export default function PasarelaFirmaPage() {
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           {cargando ? (
             <p role="status" className="p-8 text-center text-sm text-slate-600">Consultando resoluciones pendientes…</p>
+          ) : errorBandeja ? (
+            <div className="p-8 text-center">
+              <h3 className="font-semibold text-slate-800">No se pudo comprobar la bandeja</h3>
+              <p className="mt-2 text-sm text-slate-600">La consulta falló; no se puede confirmar si hay resoluciones pendientes. Usa “Actualizar bandeja” para reintentar.</p>
+            </div>
           ) : cola.length === 0 ? (
             <div className="p-8 text-center">
               <h3 className="font-semibold text-slate-800">No hay resoluciones listas para firmar</h3>
