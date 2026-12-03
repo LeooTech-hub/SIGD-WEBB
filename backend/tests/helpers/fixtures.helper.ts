@@ -5,9 +5,10 @@ import { firmarTokenAcceso } from '../../src/core/auth/jwt.service.js';
 import { obtenerPool } from './database.helper.js';
 
 export async function crearAreaPrueba(nombre = 'Área E2E', vigente = true, pool: Pool = obtenerPool()) {
+  const nombreUnico = `${nombre} ${randomBytes(6).toString('hex')}`;
   const { rows } = await pool.query<{ area_id: string }>(
     `INSERT INTO sigd_org.area (codigo, nombre, vigente) VALUES ($1, $2, $3) RETURNING area_id`,
-    [`E2E_${randomBytes(7).toString('hex')}`, nombre, vigente],
+    [`E2E_${randomBytes(7).toString('hex')}`, nombreUnico, vigente],
   );
   return rows[0].area_id;
 }
